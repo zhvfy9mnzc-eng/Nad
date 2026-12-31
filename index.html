@@ -39,7 +39,7 @@
     <header class="glass rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
       <div>
         <h1 class="text-2xl sm:text-3xl font-black text-amber-400">ميمز العائلة</h1>
-        <p class="text-xs sm:text-sm text-slate-300">غرف مباشرة • مؤقت 60 ثانية • تصويت مجهول • فوز من 10 نقاط</p>
+        <p class="text-xs sm:text-sm text-slate-300">غرف مباشرة • مؤقت 20 ثانية • تصويت مجهول • فوز من 10 نقاط</p>
       </div>
       <div class="flex items-center gap-2 flex-wrap">
         <button id="sound-toggle-btn" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 border border-slate-600 transition">
@@ -89,11 +89,6 @@
             دخول غرفة موجودة
           </button>
         </div>
-
-        <div class="rounded-xl bg-slate-900/60 border border-slate-800 p-4 space-y-2">
-          <div class="text-xs font-bold text-amber-400">معاينة من قائمة الـ 90 بطاقة</div>
-          <p id="prompt-preview" class="text-sm text-slate-200"></p>
-        </div>
       </section>
 
       <!-- Game Room -->
@@ -105,7 +100,7 @@
               الغرفة: <span id="room-code-display"></span>
             </span>
             <span class="px-3 py-1 rounded-lg bg-slate-800 text-slate-200 font-bold text-sm">
-              الجولة: <span id="round-display">1</span>
+              الجولة: <span id="round-display">0</span>
             </span>
             <span id="phase-badge" class="px-3 py-1 rounded-lg bg-violet-600/30 text-violet-200 font-bold text-sm border border-violet-400/40">
               في الانتظار
@@ -114,7 +109,7 @@
 
           <div class="flex items-center gap-2 flex-wrap">
             <span id="timer-display" class="px-4 py-1.5 rounded-xl bg-rose-500/20 text-rose-200 font-black text-base border border-rose-400/40">
-              ⏱ 60s
+              ⏱ --
             </span>
             <button id="leave-room-btn" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-rose-600/80 text-xs font-bold transition">
               خروج
@@ -124,17 +119,17 @@
 
         <!-- Scoreboard -->
         <div class="space-y-2">
-          <div class="flex items-center justify-between">
+          <div class="flex flex-wrap items-center justify-between gap-2">
             <h3 class="text-sm font-bold text-slate-300">اللاعبون والنتائج (الهدف: <span id="target-score-display">10</span>)</h3>
             <div id="host-controls" class="hidden flex items-center gap-2 flex-wrap">
               <button id="start-round-btn" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs transition">
-                بدء الجولة / جولة جديدة
+                بدء الجولة
               </button>
-              <button id="force-vote-btn" class="px-3 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-400/40 font-bold text-xs transition">
-                انتقال للتصويت الآن
+              <button id="next-round-btn" class="hidden px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs transition">
+                الجولة التالية
               </button>
-              <button id="finish-round-btn" class="px-3 py-2 rounded-xl bg-violet-600/30 hover:bg-violet-600/50 text-violet-200 border border-violet-400/40 font-bold text-xs transition">
-                إعلان الفائز
+              <button id="restart-game-btn" class="hidden px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-black text-xs transition">
+                لعبة جديدة
               </button>
             </div>
           </div>
@@ -156,13 +151,13 @@
             <span id="submission-status" class="text-xs text-slate-300"></span>
           </div>
 
-          <!-- Upload Custom Images / GIFs -->
-          <div class="rounded-xl bg-slate-900/70 border border-dashed border-slate-600 p-4 flex flex-wrap items-center justify-between gap-3">
+          <!-- Upload Custom Images / GIFs (Host Only) -->
+          <div id="host-upload-box" class="hidden rounded-xl bg-slate-900/70 border border-dashed border-amber-400/50 p-4 flex flex-wrap items-center justify-between gap-3">
             <div class="space-y-0.5">
-              <p class="text-sm font-bold text-amber-300">رفع صور أو GIF من جهازك</p>
-              <p class="text-xs text-slate-400">يتم ضغط الصور تلقائياً لتناسب قاعدة البيانات بسرعة</p>
+              <p class="text-sm font-bold text-amber-300">رفع صور أو GIF للغرفة (للمضيف فقط)</p>
+              <p class="text-xs text-slate-400">تُضاف الصور إلى قائمة البطاقات المتاحة للجميع في هذه الجولة</p>
             </div>
-            <label class="cursor-pointer px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold border border-slate-600 transition">
+            <label class="cursor-pointer px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black transition">
               اختيار ملفات
               <input id="meme-upload-input" type="file" accept="image/*,.gif" multiple class="hidden" />
             </label>
@@ -187,13 +182,23 @@
           <div id="submissions-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4"></div>
         </div>
 
-        <!-- Phase 3: Round Results / Winner -->
+        <!-- Phase 3: Round Results -->
         <div id="results-panel" class="hidden space-y-4">
           <div class="rounded-2xl bg-emerald-500/15 border border-emerald-400/40 p-5 text-center space-y-2">
             <div class="text-xs font-bold text-emerald-300">نتيجة الجولة</div>
             <h3 id="winner-announcement" class="text-xl sm:text-2xl font-black text-white"></h3>
           </div>
           <div id="results-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4"></div>
+        </div>
+
+        <!-- Phase 4: Final Champion (10 Points) -->
+        <div id="champion-panel" class="hidden space-y-4">
+          <div class="rounded-2xl bg-gradient-to-br from-amber-500/30 via-emerald-500/20 to-violet-600/30 border-2 border-amber-400 p-7 text-center space-y-3">
+            <div class="text-5xl">🏆</div>
+            <div class="text-sm font-black text-amber-300">بطل ميمز العائلة</div>
+            <h3 id="champion-name" class="text-3xl font-black text-white"></h3>
+            <p id="champion-score" class="text-base font-bold text-emerald-300"></p>
+          </div>
         </div>
       </section>
     </main>
@@ -204,9 +209,6 @@
     import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
     import { getFirestore, doc, getDoc, setDoc, updateDoc, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
-    // ============================
-    // 1. Prompts List (90 Exact Prompts)
-    // ============================
     const PROMPTS_LIST = [
       "يوم أمي تقول: تعالوا أبيكم بموضوع.",
       "لما أحد يقول قدام العائلة: عندي سالفة بس لا تعلمون أحد.",
@@ -310,11 +312,9 @@
     ];
 
     const TARGET_SCORE = 10;
-    const PICK_TIME_SECONDS = 60;
+    const PICK_TIME_SECONDS = 20;
+    const VOTE_TIME_SECONDS = 45;
 
-    // ============================
-    // 2. Firebase Initialization
-    // ============================
     const appId = 'family-meme-game';
     const firebaseConfig = {
       apiKey: "AIzaSyDaP64KVB639_CSAwr8AS0MaFCYhWFItzQ",
@@ -338,8 +338,9 @@
     let lastPhase = null;
     let lastRound = 0;
     let selectedHandMeme = null;
-    let customMemes = [];
     let soundEnabled = true;
+    let latestRoomData = null;
+    let tallyInFlightRound = null;
 
     const $ = (id) => document.getElementById(id);
 
@@ -348,7 +349,7 @@
       bar.textContent = msg;
       bar.classList.remove("hidden");
       clearTimeout(showToast._t);
-      showToast._t = setTimeout(() => bar.classList.add("hidden"), 3500);
+      showToast._t = setTimeout(() => bar.classList.add("hidden"), 3200);
     }
 
     function playAlertBeep(freq = 880, duration = 0.25) {
@@ -379,8 +380,6 @@
       $("conn-badge").textContent = "متصل";
       $("conn-badge").className = "px-3 py-1.5 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/40";
       $("auth-uid-label").textContent = `UID: ${uid.slice(0, 8)}...`;
-      const randomPrompt = PROMPTS_LIST[Math.floor(Math.random() * PROMPTS_LIST.length)];
-      $("prompt-preview").textContent = `"${randomPrompt}"`;
     }
 
     onAuthStateChanged(auth, (user) => {
@@ -412,7 +411,8 @@
           leaveRoom();
           return;
         }
-        renderRoom(snap.data());
+        latestRoomData = snap.data();
+        renderRoom(latestRoomData);
       });
     }
 
@@ -420,6 +420,7 @@
       if (unsubscribeRoom) unsubscribeRoom();
       unsubscribeRoom = null;
       currentRoomCode = null;
+      latestRoomData = null;
       clearInterval(timerInterval);
       if (currentUser) showLobby(currentUser.uid);
     }
@@ -428,7 +429,7 @@
 
     $("create-room-btn").addEventListener("click", async () => {
       if (!currentUser) return;
-      const name = ($("player-name").value || "لاعب").trim();
+      const name = ($("player-name").value || "مضيف").trim();
       const code = ($("room-code").value || "NAD1").trim().toUpperCase();
       const roomRef = getRoomRef(code);
 
@@ -437,19 +438,21 @@
         hostUid: currentUser.uid,
         players: { [currentUser.uid]: { name, score: 0 } },
         targetScore: TARGET_SCORE,
-        pickTimeSeconds: PICK_TIME_SECONDS,
+        pickTimeSeconds: 20,
         round: 0,
         phase: "lobby",
         prompt: "",
         usedPrompts: [],
+        roomMemes: [],
         submissions: {},
         votes: {},
         roundWinnerUid: null,
+        championUid: null,
         phaseEndsAt: null,
         createdAt: serverTimestamp()
-      }, { merge: true });
+      });
 
-      showToast(`تم إنشاء الغرفة ${code}`);
+      showToast(`تم إنشاء الغرفة ${code} (أنت المضيف 👑)`);
       attachRoomListener(code);
     });
 
@@ -465,8 +468,11 @@
         return;
       }
 
-      const existing = snap.data().players?.[currentUser.uid];
+      const data = snap.data();
+      const hostUid = data.hostUid || currentUser.uid;
+      const existing = data.players?.[currentUser.uid];
       await updateDoc(roomRef, {
+        hostUid,
         [`players.${currentUser.uid}`]: { name, score: existing?.score ?? 0 }
       });
 
@@ -480,19 +486,15 @@
       return pool[Math.floor(Math.random() * pool.length)];
     }
 
-    $("start-round-btn").addEventListener("click", async () => {
-      if (!currentRoomCode || !currentUser) return;
-      const snap = await getDoc(getRoomRef(currentRoomCode));
-      if (!snap.exists()) return;
-      const data = snap.data();
-      if (data.hostUid !== currentUser.uid) return;
-
+    async function startNewRound(data) {
+      if (!currentRoomCode || !currentUser || data.hostUid !== currentUser.uid) return;
       const next = pickNextPrompt(data.usedPrompts || []);
       const usedPrompts = (data.usedPrompts || []).length >= PROMPTS_LIST.length ? [next.idx] : [...(data.usedPrompts || []), next.idx];
       const nextRound = (data.round || 0) + 1;
-      const endsAt = Date.now() + (data.pickTimeSeconds || PICK_TIME_SECONDS) * 1000;
+      const endsAt = Date.now() + PICK_TIME_SECONDS * 1000;
 
       selectedHandMeme = null;
+      tallyInFlightRound = null;
       await updateDoc(getRoomRef(currentRoomCode), {
         round: nextRound,
         phase: "picking",
@@ -503,17 +505,56 @@
         roundWinnerUid: null,
         phaseEndsAt: endsAt
       });
+    }
+
+    $("start-round-btn").addEventListener("click", async () => {
+      if (!latestRoomData) return;
+      await startNewRound(latestRoomData);
     });
 
-    $("force-vote-btn").addEventListener("click", async () => {
-      if (!currentRoomCode || !currentUser) return;
+    $("next-round-btn").addEventListener("click", async () => {
+      if (!latestRoomData) return;
+      await startNewRound(latestRoomData);
+    });
+
+    $("restart-game-btn").addEventListener("click", async () => {
+      if (!currentRoomCode || !currentUser || !latestRoomData || latestRoomData.hostUid !== currentUser.uid) return;
+      const resetPlayers = {};
+      Object.entries(latestRoomData.players || {}).forEach(([uid, p]) => {
+        resetPlayers[uid] = { name: p.name, score: 0 };
+      });
+      selectedHandMeme = null;
+      tallyInFlightRound = null;
+      await updateDoc(getRoomRef(currentRoomCode), {
+        players: resetPlayers,
+        round: 0,
+        phase: "lobby",
+        prompt: "",
+        usedPrompts: [],
+        submissions: {},
+        votes: {},
+        roundWinnerUid: null,
+        championUid: null,
+        phaseEndsAt: null
+      });
+      showToast("تمت إعادة ضبط اللعبة من جديد.");
+    });
+
+    async function moveToVoting(data) {
+      if (!currentRoomCode || !currentUser || data.hostUid !== currentUser.uid) return;
+      if (data.phase !== "picking") return;
       await updateDoc(getRoomRef(currentRoomCode), {
         phase: "voting",
-        phaseEndsAt: Date.now() + 45 * 1000
+        phaseEndsAt: Date.now() + VOTE_TIME_SECONDS * 1000
       });
-    });
+    }
 
     async function tallyVotesAndFinish(data) {
+      if (!currentRoomCode || !currentUser || data.hostUid !== currentUser.uid) return;
+      if (data.phase !== "voting") return;
+      if (tallyInFlightRound === data.round) return;
+      tallyInFlightRound = data.round;
+
       const submissions = data.submissions || {};
       const votes = data.votes || {};
       const players = { ...(data.players || {}) };
@@ -543,24 +584,23 @@
         };
       }
 
+      const targetScore = data.targetScore || TARGET_SCORE;
+      let championUid = null;
+      Object.entries(players).forEach(([uid, p]) => {
+        if ((p.score || 0) >= targetScore && !championUid) {
+          championUid = uid;
+        }
+      });
+
       await updateDoc(getRoomRef(currentRoomCode), {
-        phase: "results",
+        phase: championUid ? "champion" : "results",
         players,
         roundWinnerUid: winnerUid,
+        championUid,
         phaseEndsAt: null
       });
     }
 
-    $("finish-round-btn").addEventListener("click", async () => {
-      if (!currentRoomCode || !currentUser) return;
-      const snap = await getDoc(getRoomRef(currentRoomCode));
-      if (!snap.exists()) return;
-      const data = snap.data();
-      if (data.hostUid !== currentUser.uid) return;
-      await tallyVotesAndFinish(data);
-    });
-
-    // Image compression helper for custom memes/GIFs
     function fileToDataUrl(file) {
       return new Promise((resolve, reject) => {
         if (file.type === "image/gif") {
@@ -573,7 +613,7 @@
         const img = new Image();
         const url = URL.createObjectURL(file);
         img.onload = () => {
-          const maxDim = 420;
+          const maxDim = 360;
           const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
           const canvas = document.createElement("canvas");
           canvas.width = Math.max(1, Math.round(img.width * scale));
@@ -581,7 +621,7 @@
           const ctx = canvas.getContext("2d");
           ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
           URL.revokeObjectURL(url);
-          resolve(canvas.toDataURL("image/jpeg", 0.72));
+          resolve(canvas.toDataURL("image/jpeg", 0.65));
         };
         img.onerror = reject;
         img.src = url;
@@ -589,24 +629,32 @@
     }
 
     $("meme-upload-input").addEventListener("change", async (e) => {
+      if (!currentRoomCode || !currentUser || latestRoomData?.hostUid !== currentUser.uid) return;
       const files = Array.from(e.target.files || []);
       if (!files.length) return;
+
+      const uploaded = [];
       for (const file of files.slice(0, 6)) {
         try {
           const dataUrl = await fileToDataUrl(file);
-          customMemes.unshift({
+          uploaded.push({
             id: "u_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
             label: file.name.slice(0, 18),
             imageUrl: dataUrl
           });
         } catch (_) {}
       }
-      renderHand();
-      showToast("تمت إضافة صورك إلى يد البطاقات.");
+
+      if (uploaded.length) {
+        const merged = [...uploaded, ...(latestRoomData.roomMemes || [])].slice(0, 12);
+        await updateDoc(getRoomRef(currentRoomCode), { roomMemes: merged });
+        showToast("تم رفع الصور للغرفة بنجاح.");
+      }
+      e.target.value = "";
     });
 
-    function renderHand() {
-      const allMemes = [...customMemes, ...STARTER_MEMES];
+    function renderHand(roomMemes = []) {
+      const allMemes = [...roomMemes, ...STARTER_MEMES];
       const grid = $("hand-grid");
       grid.innerHTML = "";
 
@@ -631,7 +679,7 @@
         card.addEventListener("click", () => {
           selectedHandMeme = meme;
           $("submit-meme-btn").disabled = false;
-          renderHand();
+          renderHand(roomMemes);
         });
         grid.appendChild(card);
       });
@@ -650,24 +698,33 @@
       showToast("تم إرسال بطاقتك بنجاح!");
     });
 
-    function startTimer(phaseEndsAt, phase) {
+    function startTimer(data) {
       clearInterval(timerInterval);
+      const phaseEndsAt = data.phaseEndsAt;
+      const phase = data.phase;
       if (!phaseEndsAt) {
         $("timer-display").textContent = "⏱ --";
         return;
       }
+
       let alerted = false;
-      const tick = () => {
+      let expiredHandled = false;
+      const tick = async () => {
         const left = Math.max(0, Math.ceil((phaseEndsAt - Date.now()) / 1000));
         $("timer-display").textContent = `⏱ ${left}s`;
         if (left <= 10 && left > 0 && !alerted) {
           alerted = true;
           playAlertBeep(660, 0.25);
         }
-        if (left <= 0) {
+        if (left <= 0 && !expiredHandled) {
+          expiredHandled = true;
           clearInterval(timerInterval);
-          if (phase === "picking") {
-            playAlertBeep(440, 0.4);
+          if (data.hostUid === currentUser?.uid) {
+            if (phase === "picking") {
+              await moveToVoting(data);
+            } else if (phase === "voting") {
+              await tallyVotesAndFinish(data);
+            }
           }
         }
       };
@@ -680,26 +737,40 @@
       const isHost = data.hostUid === currentUser?.uid;
       const phase = data.phase || "lobby";
       const round = data.round || 0;
+      const submissions = data.submissions || {};
+      const votes = data.votes || {};
+      const playerUids = Object.keys(players);
 
       if (phase !== lastPhase || round !== lastRound) {
         lastPhase = phase;
         lastRound = round;
         if (phase === "results" && data.roundWinnerUid) {
           playAlertBeep(1046, 0.35);
-          if (typeof confetti === "function") confetti({ particleCount: 70, spread: 65 });
+          if (typeof confetti === "function") confetti({ particleCount: 60, spread: 60 });
+        }
+        if (phase === "champion" && data.championUid) {
+          playAlertBeep(1174, 0.6);
+          if (typeof confetti === "function") confetti({ particleCount: 150, spread: 95 });
         }
       }
 
       $("round-display").textContent = round;
       $("target-score-display").textContent = data.targetScore || TARGET_SCORE;
       $("current-prompt-text").textContent = data.prompt || "بانتظار المضيف لبدء الجولة الأولى...";
+
+      // Host controls visibility strictly by phase
       $("host-controls").classList.toggle("hidden", !isHost);
+      $("start-round-btn").classList.toggle("hidden", phase !== "lobby");
+      $("next-round-btn").classList.toggle("hidden", phase !== "results");
+      $("restart-game-btn").classList.toggle("hidden", phase !== "champion");
+      $("host-upload-box").classList.toggle("hidden", !isHost);
 
       const phaseLabels = {
         lobby: "في الانتظار",
         picking: "اختيار البطاقات",
         voting: "التصويت المجهول",
-        results: "نتيجة الجولة"
+        results: "نتيجة الجولة",
+        champion: "إعلان البطل"
       };
       $("phase-badge").textContent = phaseLabels[phase] || phase;
 
@@ -707,41 +778,45 @@
       const playersList = $("players-list");
       playersList.innerHTML = "";
       Object.entries(players).forEach(([uid, info]) => {
-        const isWinner = (info.score || 0) >= (data.targetScore || TARGET_SCORE);
+        const isChamp = uid === data.championUid;
         const div = document.createElement("div");
-        div.className = `rounded-xl p-3 border flex items-center justify-between ${uid === data.hostUid ? "bg-amber-500/10 border-amber-400/40" : "bg-slate-900/75 border-slate-800"}`;
+        div.className = `rounded-xl p-3 border flex items-center justify-between ${isChamp ? "bg-emerald-500/20 border-emerald-400" : uid === data.hostUid ? "bg-amber-500/10 border-amber-400/40" : "bg-slate-900/75 border-slate-800"}`;
         div.innerHTML = `
           <div class="truncate">
             <div class="text-sm font-bold text-white truncate">${info.name || "لاعب"} ${uid === data.hostUid ? "👑" : ""}</div>
             <div class="text-[11px] text-slate-400">${uid === currentUser?.uid ? "أنت" : "لاعب"}</div>
           </div>
-          <span class="px-2.5 py-1 rounded-lg font-black text-sm ${isWinner ? "bg-emerald-500 text-slate-950" : "bg-slate-800 text-amber-300"}">
+          <span class="px-2.5 py-1 rounded-lg font-black text-sm ${isChamp ? "bg-emerald-400 text-slate-950" : "bg-slate-800 text-amber-300"}">
             ${info.score || 0}
           </span>
         `;
         playersList.appendChild(div);
       });
 
-      startTimer(data.phaseEndsAt, phase);
+      startTimer(data);
 
-      // Panels
+      // Panels strictly by phase
       $("picking-panel").classList.toggle("hidden", phase !== "picking");
       $("voting-panel").classList.toggle("hidden", phase !== "voting");
       $("results-panel").classList.toggle("hidden", phase !== "results");
-
-      const submissions = data.submissions || {};
-      const votes = data.votes || {};
+      $("champion-panel").classList.toggle("hidden", phase !== "champion");
 
       if (phase === "picking") {
         const count = Object.keys(submissions).length;
-        const total = Object.keys(players).length;
+        const total = playerUids.length;
         $("submission-status").textContent = `أرسل ${count} من ${total} لاعبين`;
-        renderHand();
+        renderHand(data.roomMemes || []);
+
+        if (isHost && total > 0 && count >= total) {
+          moveToVoting(data);
+        }
       }
 
       if (phase === "voting") {
         const myVote = votes[currentUser?.uid];
-        $("vote-status").textContent = myVote ? "تم تسجيل صوتك ✓" : "اختر أفضل بطاقة للتصويت";
+        const voteCount = Object.keys(votes).length;
+        const total = playerUids.length;
+        $("vote-status").textContent = myVote ? `تم تسجيل صوتك ✓ (${voteCount}/${total})` : `اختر أفضل بطاقة (${voteCount}/${total})`;
         const grid = $("submissions-grid");
         grid.innerHTML = "";
 
@@ -768,31 +843,39 @@
           card.appendChild(btn);
           grid.appendChild(card);
         });
+
+        if (isHost && total > 0 && voteCount >= total) {
+          tallyVotesAndFinish(data);
+        }
       }
 
       if (phase === "results") {
         const winnerUid = data.roundWinnerUid;
         const winnerName = players[winnerUid]?.name || "لا يوجد فائز";
-        const reachTarget = (players[winnerUid]?.score || 0) >= (data.targetScore || TARGET_SCORE);
-        $("winner-announcement").textContent = reachTarget
-          ? `🏆 بطل اللعبة: ${winnerName} وصل إلى ${data.targetScore || TARGET_SCORE} نقاط!`
-          : `🎉 فائز الجولة: ${winnerName}`;
+        $("winner-announcement").textContent = `🎉 فائز الجولة: ${winnerName} (+1 نقطة)`;
 
         const grid = $("results-grid");
         grid.innerHTML = "";
         Object.entries(submissions).forEach(([uid, sub]) => {
-          const voteCount = Object.entries(votes).filter(([vUid, tUid]) => vUid !== tUid && tUid === uid).length;
+          const cardVotes = Object.entries(votes).filter(([vUid, tUid]) => vUid !== tUid && tUid === uid).length;
           const card = document.createElement("div");
           card.className = `rounded-2xl bg-slate-900/85 border-2 p-4 space-y-2 ${uid === winnerUid ? "border-emerald-400" : "border-slate-800"}`;
           card.innerHTML = `
             ${sub.imageUrl ? `<img src="${sub.imageUrl}" alt="meme" class="w-full h-40 object-cover rounded-xl" />` : `<div class="text-5xl text-center py-4">${sub.emoji || "😂"}</div>`}
             <div class="flex items-center justify-between text-sm font-bold">
               <span class="text-white">${players[uid]?.name || "لاعب"}</span>
-              <span class="text-amber-300">${voteCount} أصوات</span>
+              <span class="text-amber-300">${cardVotes} أصوات</span>
             </div>
           `;
           grid.appendChild(card);
         });
+      }
+
+      if (phase === "champion") {
+        const champUid = data.championUid;
+        const champ = players[champUid];
+        $("champion-name").textContent = champ?.name || "الفائز";
+        $("champion-score").textContent = `وصل إلى ${champ?.score || TARGET_SCORE} نقاط وفاز باللعبة!`;
       }
     }
   </script>

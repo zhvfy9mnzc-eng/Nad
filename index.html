@@ -1098,31 +1098,48 @@
         const grid = $("submissions-grid");
         grid.innerHTML = "";
 
-        Object.entries(submissions).forEach(([uid, sub]) => {
+        let votingInFlight = false;
+        const subEntries = Object.entries(submissions);
+        const otherEntries = subEntries.filter(([uid]) => uid !== currentUser?.uid);
+        const entriesToShow = otherEntries.length ? otherEntries : subEntries;
+
+        entriesToShow.forEach(([uid, sub]) => {
           const isOwn = uid === currentUser?.uid;
           const isVoted = myVote === uid;
+          const resolvedImage = sub.imageUrl || (sub.memeId && mediaCache.get(sub.memeId)?.imageUrl) || null;
           const card = document.createElement("div");
           card.className = `rounded-2xl bg-slate-900/85 border-2 p-4 flex flex-col justify-between gap-3 ${isVoted ? "border-amber-400" : "border-slate-700"}`;
-          card.innerHTML = sub.imageUrl
-            ? `<img src="${sub.imageUrl}" alt="meme" class="w-full h-44 object-cover rounded-xl" />`
+          card.innerHTML = resolvedImage
+            ? `<img src="${resolvedImage}" alt="meme" class="w-full h-44 object-cover rounded-xl" />`
             : `<div class="text-6xl text-center py-6">${sub.emoji || "😂"}</div>`;
 
           const btn = document.createElement("button");
           btn.type = "button";
-          btn.disabled = isOwn;
+          btn.disabled = isOwn || votingInFlight;
           btn.className = `w-full py-2.5 rounded-xl font-black text-sm transition ${isOwn ? "bg-slate-800 text-slate-500 cursor-not-allowed" : isVoted ? "bg-emerald-500 text-slate-950" : "bg-amber-500 hover:bg-amber-400 text-slate-950"}`;
           btn.textContent = isOwn ? "بطاقتك (لا يمكن التصويت لها)" : isVoted ? "تم التصويت ✓" : "صوّت لهذه البطاقة";
           btn.addEventListener("click", async () => {
-            if (!currentRoomCode || !currentUser || isOwn) return;
+            if (!currentRoomCode || !currentUser || isOwn || votingInFlight) return;
+            votingInFlight = true;
             btn.disabled = true;
             try {
-              await setDoc(getRoomRef(currentRoomCode), {
-                votes: { [currentUser.uid]: uid }
-              }, { merge: true });
+              await updateDoc(getRoomRef(currentRoomCode), {
+                [`votes.${currentUser.uid}`]: uid
+              });
               showToast("تم تسجيل صوتك ✓");
             } catch (err) {
-              btn.disabled = false;
-              showToast("تعذر تسجيل الصوت، حاول مرة أخرى.");
+              console.error("vote error:", err);
+              await setDoc(getRoomRef(currentRoomCode), {
+                votes: { [currentUser.uid]: uid }
+              }, { merge: true }).then(() => {
+                showToast("تم تسجيل صوتك ✓");
+              }).catch((err2) => {
+                console.error("vote fallback error:", err2);
+                showToast(`تعذر تسجيل الصوت: ${err2?.code || "تحقق من صلاحيات الغرفة"}`);
+              });
+            } finally {
+              votingInFlight = false;
+              if (latestRoomData) renderRoom(latestRoomData);
             }
           });
 

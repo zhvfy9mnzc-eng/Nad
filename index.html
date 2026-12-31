@@ -322,7 +322,7 @@
 
     const TARGET_SCORE = 10;
     const PICK_TIME_SECONDS = 20;
-    const VOTE_TIME_SECONDS = 45;
+    const VOTE_TIME_SECONDS = 10;
 
     const appId = 'family-meme-game';
     const firebaseConfig = {
@@ -512,6 +512,7 @@
         players: { [currentUser.uid]: { name, score: 0 } },
         targetScore: TARGET_SCORE,
         pickTimeSeconds: 20,
+        voteTimeSeconds: 10,
         round: 0,
         phase: "lobby",
         prompt: "",
@@ -759,6 +760,10 @@
           winnerUid = uid;
         }
       });
+      if (!winnerUid && Object.keys(submissions).length > 0) {
+        const subKeys = Object.keys(submissions);
+        winnerUid = subKeys[Math.floor(Math.random() * subKeys.length)];
+      }
 
       if (winnerUid && players[winnerUid]) {
         players[winnerUid] = {
@@ -1055,7 +1060,12 @@
         playersList.appendChild(div);
       });
 
-      startTimer(data);
+      if (phase === "picking" || phase === "voting") {
+        startTimer(data);
+      } else {
+        clearInterval(timerInterval);
+        $("timer-display").textContent = "⏱ --";
+      }
 
       // Panels strictly by phase
       $("picking-panel").classList.toggle("hidden", phase !== "picking");
@@ -1075,7 +1085,7 @@
         const fallbackHand = STARTER_MEMES;
         renderHand(hydratedHand.length ? hydratedHand : fallbackHand);
 
-        if (isHost && total > 0 && count >= total) {
+        if (isHost && total >= 2 && count >= total) {
           moveToVoting(data);
         }
       }
@@ -1120,7 +1130,10 @@
           grid.appendChild(card);
         });
 
-        if (isHost && total > 0 && voteCount >= total) {
+        const subUids = Object.keys(submissions);
+        const validVoteCount = Object.entries(votes).filter(([vUid, tUid]) => vUid !== tUid && submissions[tUid]).length;
+        const canFinishEarly = subUids.length >= 2 && validVoteCount >= subUids.length;
+        if (isHost && canFinishEarly) {
           tallyVotesAndFinish(data);
         }
       }

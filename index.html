@@ -1,0 +1,1504 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ميمز العائلة | Family Meme Game</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Cairo & Tajawal -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+  <!-- Canvas Confetti -->
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.2/dist/confetti.browser.min.js"></script>
+
+  <style>
+    :root {
+      --bg-primary: #1e1b4b;
+      --bg-secondary: #312e81;
+      --accent-gold: #f59e0b;
+      --accent-purple: #8b5cf6;
+    }
+
+    * {
+      font-family: 'Cairo', system-ui, -apple-system, sans-serif;
+      box-sizing: border-box;
+    }
+
+    body {
+      background: linear-gradient(135deg, #1e1b4b 0%, #312e81 45%, #4c1d95 100%);
+      min-height: 100vh;
+      color: #ffffff;
+      overflow-x: hidden;
+    }
+
+    .glass-card {
+      background: rgba(255, 255, 255, 0.95);
+      color: #1e1b4b;
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.4);
+      box-shadow: 0 20px 40px -15px rgba(0, 0, 0, 0.35);
+    }
+
+    .glass-dark {
+      background: rgba(15, 23, 42, 0.45);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+      color: #1e1b4b;
+      font-weight: 800;
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+      box-shadow: 0 6px 20px -5px rgba(245, 158, 11, 0.6);
+    }
+    .btn-primary:hover:not(:disabled) {
+      transform: translateY(-2px);
+      box-shadow: 0 10px 25px -5px rgba(245, 158, 11, 0.75);
+    }
+    .btn-primary:active:not(:disabled) {
+      transform: translateY(0);
+    }
+    .btn-primary:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .btn-secondary {
+      background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%);
+      color: #ffffff;
+      font-weight: 700;
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+      box-shadow: 0 6px 20px -5px rgba(99, 102, 241, 0.5);
+    }
+    .btn-secondary:hover:not(:disabled) {
+      transform: translateY(-2px);
+    }
+
+    .meme-thumb {
+      aspect-ratio: 1 / 1;
+      object-fit: cover;
+      border-radius: 0.75rem;
+    }
+
+    .selected-ring {
+      border: 4px solid #f59e0b !important;
+      box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.35);
+    }
+
+    @keyframes pulse-fast {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.06); }
+    }
+    .timer-danger {
+      animation: pulse-fast 0.8s infinite;
+      color: #ef4444;
+    }
+
+    @keyframes fadeInUp {
+      from { opacity: 0; transform: translateY(16px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-in {
+      animation: fadeInUp 0.35s ease-out forwards;
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: rgba(255,255,255,0.08); }
+    ::-webkit-scrollbar-thumb { background: rgba(245, 158, 11, 0.7); border-radius: 999px; }
+  </style>
+</head>
+<body class="flex flex-col">
+
+  <!-- Toast Notification Container (No alert()) -->
+  <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 w-[92%] max-w-md pointer-events-none"></div>
+
+  <!-- Top Navigation Bar -->
+  <header id="top-bar" class="sticky top-0 z-40 glass-dark px-3 py-2.5 sm:px-6">
+    <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-2">
+      <!-- Brand -->
+      <div class="flex items-center gap-2">
+        <div class="w-9 h-9 rounded-xl bg-amber-400 text-indigo-950 flex items-center justify-center font-black text-xl shadow-md">
+          😂
+        </div>
+        <div>
+          <h1 class="font-black text-base sm:text-lg leading-tight">ميمز العائلة</h1>
+          <span class="text-[11px] sm:text-xs text-amber-300 font-bold block">الهدف: 10 نقاط 🏆</span>
+        </div>
+      </div>
+
+      <!-- Room Info (visible when in room) -->
+      <div id="header-room-info" class="hidden flex items-center gap-2 sm:gap-3">
+        <button id="copy-code-btn" class="flex items-center gap-1.5 bg-white/15 hover:bg-white/25 transition px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold border border-white/20">
+          <span>كود الغرفة:</span>
+          <span id="header-room-code" class="text-amber-300 font-black tracking-widest text-sm sm:text-base">----</span>
+          <span title="نسخ الكود">📋</span>
+        </button>
+
+        <div id="header-round-badge" class="hidden sm:flex items-center gap-1 bg-indigo-500/40 px-3 py-1.5 rounded-xl text-xs font-bold border border-indigo-300/30">
+          <span>الجولة</span>
+          <span id="header-round-num" class="text-amber-300">1</span>
+        </div>
+      </div>
+
+      <!-- Controls: Mute & Leave -->
+      <div class="flex items-center gap-2">
+        <button id="mute-btn" class="p-2 rounded-xl bg-white/15 hover:bg-white/25 transition text-lg border border-white/20" title="كتم/تشغيل الصوت">
+          🔊
+        </button>
+        <button id="leave-room-btn" class="hidden px-3 py-1.5 rounded-xl bg-rose-500/80 hover:bg-rose-600 transition text-xs sm:text-sm font-bold border border-rose-300/30">
+          خروج
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content Area -->
+  <main class="flex-1 w-full max-w-6xl mx-auto p-3 sm:p-6 flex flex-col">
+
+    <!-- Loading Overlay -->
+    <div id="loading-view" class="flex-1 flex flex-col items-center justify-center py-20 gap-4">
+      <div class="w-12 h-12 border-4 border-amber-400 border-t-transparent rounded-full animate-spin"></div>
+      <p class="text-amber-200 font-bold text-lg">جاري الاتصال باللعبة...</p>
+    </div>
+
+    <!-- 1. Home / Entry View -->
+    <section id="home-view" class="hidden flex-1 flex items-center justify-center py-6 animate-in">
+      <div class="glass-card rounded-3xl p-6 sm:p-10 w-full max-w-lg text-center">
+        <div class="w-20 h-20 mx-auto mb-4 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center text-4xl shadow-lg">
+          🎉
+        </div>
+        <h2 class="text-2xl sm:text-3xl font-black text-indigo-950 mb-2">أهلاً بك في ميمز العائلة!</h2>
+        <p class="text-indigo-900/75 text-sm sm:text-base font-semibold mb-6">
+          ارفع صور العائلة والـ GIF، اقرأ النص العشوائي، واختار أضحك ميم عشان تجمع <span class="text-amber-600 font-black">10 نقاط</span> وتفوز!
+        </p>
+
+        <!-- Player Name Input -->
+        <div class="mb-6 text-right">
+          <label for="player-name-input" class="block text-sm font-bold text-indigo-950 mb-1.5">اسمك في اللعبة</label>
+          <input id="player-name-input" type="text" maxlength="20" placeholder="مثال: أبو محمد، سارة، فهد..."
+            class="w-full px-4 py-3 rounded-2xl border-2 border-indigo-200 focus:border-amber-500 focus:outline-none text-indigo-950 font-bold text-base bg-indigo-50/50 transition" />
+        </div>
+
+        <!-- Create Room Button -->
+        <button id="create-room-btn" class="w-full btn-primary py-3.5 rounded-2xl text-lg mb-5 flex items-center justify-center gap-2">
+          <span>✨ إنشاء غرفة جديدة (مضيف)</span>
+        </button>
+
+        <div class="relative flex items-center py-2 mb-5">
+          <div class="flex-grow border-t border-indigo-200"></div>
+          <span class="flex-shrink mx-3 text-indigo-400 text-sm font-bold">أو انضم لغرفة موجودة</span>
+          <div class="flex-grow border-t border-indigo-200"></div>
+        </div>
+
+        <!-- Join Room Form -->
+        <div class="flex gap-2">
+          <input id="join-code-input" type="tel" maxlength="4" placeholder="كود من 4 أرقام"
+            class="flex-1 px-4 py-3 rounded-2xl border-2 border-indigo-200 focus:border-indigo-500 focus:outline-none text-center text-indigo-950 font-black text-lg tracking-widest bg-indigo-50/50" />
+          <button id="join-room-btn" class="btn-secondary px-6 py-3 rounded-2xl text-base whitespace-nowrap">
+            دخول 🚀
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. Lobby View -->
+    <section id="lobby-view" class="hidden flex-col gap-5 animate-in">
+      <!-- Lobby Banner -->
+      <div class="glass-card rounded-3xl p-5 sm:p-6 flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div class="text-center sm:text-right">
+          <span class="inline-block bg-amber-100 text-amber-800 font-black text-xs px-3 py-1 rounded-full mb-2">
+            الهدف: 10 نقاط للفوز باللقب 🏆
+          </span>
+          <h2 class="text-2xl sm:text-3xl font-black text-indigo-950">غرفة الانتظار (اللوبي)</h2>
+          <p class="text-indigo-800/75 text-sm font-semibold mt-1">
+            شارك كود الغرفة مع العائلة للانضمام!
+          </p>
+        </div>
+        <div class="flex flex-col items-center bg-indigo-950 text-white px-6 py-4 rounded-2xl shadow-inner">
+          <span class="text-xs text-indigo-200 font-bold mb-1">كود الغرفة</span>
+          <div id="lobby-room-code" class="text-4xl font-black tracking-[0.2em] text-amber-400">----</div>
+          <button id="lobby-copy-btn" class="mt-2 text-xs bg-white/15 hover:bg-white/25 px-3 py-1 rounded-lg font-bold transition">
+            نسخ الكود 📋
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <!-- Players List -->
+        <div class="glass-card rounded-3xl p-5 lg:col-span-1 flex flex-col">
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="font-black text-lg text-indigo-950">👥 اللاعبون (<span id="lobby-player-count">0</span>)</h3>
+            <span class="text-xs font-bold bg-indigo-100 text-indigo-800 px-2.5 py-1 rounded-full">مباشر</span>
+          </div>
+          <div id="lobby-players-list" class="flex flex-col gap-2.5 flex-1 max-h-80 overflow-y-auto pl-1">
+            <!-- Rendered dynamically -->
+          </div>
+        </div>
+
+        <!-- Memes Upload & Gallery (Host Only Controls) -->
+        <div class="glass-card rounded-3xl p-5 lg:col-span-2 flex flex-col">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <div>
+              <h3 class="font-black text-lg text-indigo-950">🖼️ معرض الميمز والـ GIF</h3>
+              <p class="text-xs text-indigo-800/70 font-semibold">عدد الميمز الجاهزة للعب: <span id="lobby-meme-count" class="text-amber-600 font-black text-sm">0</span></p>
+            </div>
+
+            <!-- Host Only Upload Button -->
+            <div id="host-upload-controls" class="hidden">
+              <label for="meme-file-input" class="cursor-pointer btn-secondary px-4 py-2.5 rounded-2xl text-sm flex items-center gap-2 shadow-md">
+                <span>📤 رفع عدة صور و gif دفعة واحدة</span>
+              </label>
+              <input id="meme-file-input" type="file" accept="image/*" multiple class="hidden" />
+            </div>
+          </div>
+
+          <!-- Non-Host Notice -->
+          <div id="non-host-meme-notice" class="hidden bg-indigo-50 border border-indigo-200 rounded-2xl p-3 mb-4 text-sm text-indigo-800 font-bold text-center">
+            ℹ️ المضيف فقط يمكنه إضافة صور و GIF قبل بداية اللعبة. استعدوا!
+          </div>
+
+          <!-- Upload Progress Bar -->
+          <div id="upload-progress-container" class="hidden mb-4 bg-indigo-50 p-3 rounded-2xl border border-indigo-200">
+            <div class="flex justify-between text-xs font-bold text-indigo-900 mb-1.5">
+              <span id="upload-progress-text">جاري ضغط ورفع الصور...</span>
+              <span id="upload-progress-percent">0%</span>
+            </div>
+            <div class="w-full h-3 bg-indigo-200 rounded-full overflow-hidden">
+              <div id="upload-progress-bar" class="h-full bg-gradient-to-l from-amber-400 to-indigo-600 transition-all duration-200" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <!-- Gallery Grid -->
+          <div id="lobby-memes-grid" class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2.5 max-h-64 overflow-y-auto p-1 bg-indigo-50/50 rounded-2xl min-h-[120px]">
+            <!-- Rendered dynamically -->
+          </div>
+          <div id="empty-memes-hint" class="hidden text-center py-8 text-indigo-400 font-bold text-sm">
+            لم يتم رفع أي ميمز بعد. (المضيف يرفع الصور من الزر بالأعلى)
+          </div>
+        </div>
+      </div>
+
+      <!-- Start Game Bar -->
+      <div class="flex flex-col sm:flex-row items-center justify-center gap-3 mt-1">
+        <button id="start-game-btn" class="hidden w-full sm:w-auto btn-primary px-10 py-4 rounded-2xl text-xl flex items-center justify-center gap-2">
+          <span>🚀 ابدأ اللعبة الآن!</span>
+        </button>
+        <div id="waiting-host-msg" class="hidden glass-dark px-6 py-3 rounded-2xl text-amber-300 font-bold text-center">
+          ⏳ بانتظار المضيف لبدء اللعبة...
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Active Game View (Picking / Voting / Results) -->
+    <section id="game-view" class="hidden flex-col gap-4 animate-in">
+      <!-- Prompt Card & Timer -->
+      <div class="glass-card rounded-3xl p-5 sm:p-6 text-center relative overflow-hidden">
+        <div class="flex items-center justify-between text-xs sm:text-sm font-bold text-indigo-800 mb-3">
+          <span class="bg-indigo-100 px-3 py-1 rounded-full">الجولة <span id="game-round-num">1</span></span>
+          <span id="phase-badge" class="bg-amber-100 text-amber-800 px-3 py-1 rounded-full">مرحلة اختيار الميم</span>
+          <span id="timer-display" class="text-lg sm:text-xl font-black text-indigo-950 bg-indigo-50 px-3 py-1 rounded-full min-w-[68px]">30 ث</span>
+        </div>
+
+        <!-- Timer Progress Bar -->
+        <div id="timer-bar-wrapper" class="w-full h-2.5 bg-indigo-100 rounded-full overflow-hidden mb-5">
+          <div id="timer-bar" class="h-full bg-gradient-to-l from-emerald-500 to-indigo-600 transition-all duration-300" style="width: 100%"></div>
+        </div>
+
+        <!-- Random Prompt Text -->
+        <p class="text-xs font-bold text-indigo-500 mb-1">الموقف العشوائي:</p>
+        <h2 id="game-prompt-text" class="text-xl sm:text-3xl font-black text-indigo-950 leading-relaxed max-w-3xl mx-auto">
+          ...
+        </h2>
+      </div>
+
+      <!-- Phase A: Picking a Meme -->
+      <div id="phase-picking" class="hidden flex-col gap-4">
+        <div class="flex items-center justify-between px-1">
+          <h3 class="font-black text-lg text-white">اختر أضحك ميم يناسب الموقف!</h3>
+          <span id="picked-status-count" class="text-xs sm:text-sm font-bold bg-white/15 px-3 py-1 rounded-full">
+            تم الاختيار: 0 / 0
+          </span>
+        </div>
+
+        <div id="my-picked-banner" class="hidden bg-emerald-500/90 text-white font-bold px-4 py-3 rounded-2xl text-center shadow-md">
+          ✅ تم إرسال اختيارك! بانتظار بقية اللاعبين...
+        </div>
+
+        <div id="picking-memes-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 sm:gap-4">
+          <!-- Rendered dynamically -->
+        </div>
+      </div>
+
+      <!-- Phase B: Anonymous Voting -->
+      <div id="phase-voting" class="hidden flex-col gap-4">
+        <div class="flex items-center justify-between px-1">
+          <h3 class="font-black text-lg text-white">🗳️ صوّت لأضحك ميم! (تصويت مجهول)</h3>
+          <span id="voted-status-count" class="text-xs sm:text-sm font-bold bg-white/15 px-3 py-1 rounded-full">
+            صوّتوا: 0 / 0
+          </span>
+        </div>
+
+        <div id="my-voted-banner" class="hidden bg-emerald-500/90 text-white font-bold px-4 py-3 rounded-2xl text-center shadow-md">
+          ✅ تم تسجيل صوتك بنجاح! بانتظار البقية...
+        </div>
+
+        <div id="voting-cards-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+          <!-- Rendered dynamically -->
+        </div>
+      </div>
+
+      <!-- Phase C: Round Results -->
+      <div id="phase-results" class="hidden flex-col gap-4">
+        <div class="glass-card rounded-3xl p-5 text-center border-2 border-amber-400">
+          <h3 class="text-2xl font-black text-indigo-950 mb-1">🎉 نتائج الجولة</h3>
+          <p id="round-winner-text" class="text-amber-600 font-extrabold text-lg">...</p>
+        </div>
+
+        <div id="results-cards-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+          <!-- Rendered dynamically -->
+        </div>
+
+        <div class="flex justify-center mt-2">
+          <button id="next-round-btn" class="hidden btn-primary px-10 py-3.5 rounded-2xl text-lg shadow-lg">
+            الجولة التالية ⬅️
+          </button>
+          <div id="waiting-next-round-msg" class="hidden glass-dark px-6 py-3 rounded-2xl text-amber-300 font-bold">
+            ⏳ بانتظار المضيف لبدء الجولة التالية...
+          </div>
+        </div>
+      </div>
+
+      <!-- Live Scoreboard -->
+      <div class="glass-card rounded-3xl p-4 sm:p-5 mt-2">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="font-black text-base sm:text-lg text-indigo-950">📊 لوحة الترتيب</h3>
+          <span class="text-xs font-black bg-amber-100 text-amber-800 px-3 py-1 rounded-full">
+            الهدف: 10 نقاط 🏆
+          </span>
+        </div>
+        <div id="scoreboard-list" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+          <!-- Rendered dynamically -->
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. Champion / Winner Screen -->
+    <section id="champion-view" class="hidden flex-1 flex items-center justify-center py-6 animate-in">
+      <div class="glass-card rounded-3xl p-6 sm:p-10 w-full max-w-2xl text-center border-4 border-amber-400">
+        <div class="text-6xl sm:text-7xl mb-3">👑</div>
+        <span class="inline-block bg-amber-100 text-amber-800 font-black text-xs sm:text-sm px-4 py-1 rounded-full mb-3">
+          انتهت اللعبة! وصل للهدف (10 نقاط)
+        </span>
+        <h2 class="text-3xl sm:text-4xl font-black text-indigo-950 mb-1">بطل ميمز العائلة</h2>
+        <p id="champion-name" class="text-2xl sm:text-3xl font-black text-amber-600 mb-6">---</p>
+
+        <!-- Final Leaderboard -->
+        <div class="bg-indigo-50/80 rounded-2xl p-4 mb-6 text-right">
+          <h3 class="font-black text-indigo-950 mb-3 text-center">الترتيب النهائي</h3>
+          <div id="final-leaderboard" class="flex flex-col gap-2">
+            <!-- Rendered dynamically -->
+          </div>
+        </div>
+
+        <!-- Replay / Reset Button (Host Only) -->
+        <div class="flex flex-col sm:flex-row items-center justify-center gap-3">
+          <button id="play-again-btn" class="hidden w-full sm:w-auto btn-primary px-8 py-3.5 rounded-2xl text-lg">
+            🔄 لعبة جديدة (تصفير النقاط)
+          </button>
+          <p id="waiting-replay-msg" class="hidden text-indigo-700 font-bold text-sm">
+            بانتظار المضيف لبدء لعبة جديدة بنفس الغرفة والصور...
+          </p>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Firebase & Game Logic Module -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot, collection, addDoc, getDocs } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // ============================
+    // 1. Prompts List (90 Exact Prompts)
+    // ============================
+    const PROMPTS_LIST = [
+      "يوم أمي تقول: تعالوا أبيكم بموضوع.",
+      "لما أحد يقول قدام العائلة: عندي سالفة بس لا تعلمون أحد.",
+      "يوم تجلس مع أهلك وتكتشف إنك أنت موضوع النقاش.",
+      "لما أبوك يسألك وين رايح وأنت للحين ما قررت.",
+      "يوم أحد يفتح الثلاجة للمرة العاشرة بنفس الساعة.",
+      "لما أمك تناديك باسم كل إخوانك قبل ما توصل لاسمك.",
+      "يوم تقول ما أبي شيء من المطعم، وبعدين تاكل من طلبات الكل.",
+      "لما أحد من العائلة يطلع صورك القديمة قدام الضيوف.",
+      "يوم تسمع صوت المكنسة وتعرف إن وقت الراحة انتهى.",
+      "لما أمك تقول الضيوف بالطريق والبيت مقلوب.",
+      "لما تسلّم على شخص ويطلع مو هو اللي تعرفه.",
+      "يوم تضحك على سالفة وبعدين تكتشف إنها مو مضحكة.",
+      "لما ترسل رسالة للشخص الغلط.",
+      "يوم تلوّح لشخص ويطلع يلوّح للي وراك.",
+      "لما تقول مع السلامة وتكتشف إنكم رايحين بنفس الاتجاه.",
+      "يوم أحد يمسكك وأنت تسوي شيء غريب لحالك.",
+      "لما تنسى اسم شخص وأنت تسولف معه.",
+      "يوم تقول نكتة وما يضحك إلا أنت.",
+      "لما تفتح الكاميرا الأمامية بالغلط.",
+      "لما تتعثر قدام الناس وتسوي نفسك كنت ترقص.",
+      "لما تقولون بنطلع الساعة 8 والكل للحين بالبيت الساعة 10.",
+      "الصديق اللي يقول خمس دقايق وهو للحين ما تجهز.",
+      "لما واحد من الشلة يختفي فجأة بدون تفسير.",
+      "يوم تتفقون على مطعم وكل واحد يبي مكان.",
+      "لما صديقك يقول عندي سالفة طويلة.",
+      "الشخص اللي يصور الأكل أكثر مما ياكله.",
+      "لما تطلعون بدون خطة وتنتهي الطلعة بكارثة.",
+      "يوم تقول لصديقك سر ويقول: أدري.",
+      "لما واحد يقول خلونا نقسم الحساب بالتساوي.",
+      "الصديق اللي يضحك بوقت المفروض ما تضحكون فيه.",
+      "لما أحد يرد عليك بكلمة «أوكي».",
+      "يوم تنتهي آخر حبة من أكلك المفضل.",
+      "لما أحد يقول لك عندي لك ملاحظة.",
+      "يوم تكتشف إنك كنت الغلطان طول الوقت.",
+      "لما أحد يسحب عليك وأنت مجهز سالفة من ثلاث ساعات.",
+      "لما تكون مبسوط وفجأة تتذكر موقف محرج من 2017.",
+      "يوم تسمع كلمة «بعدين نتفاهم».",
+      "لما أحد يغيّر نبرة صوته معك.",
+      "لما تنام زعلان وتصحى زعلان أكثر.",
+      "لما تحاول تكون طبيعي بس داخلك مسلسل تركي.",
+      "لما تقوم من النوم وتكتشف إن اليوم إجازة.",
+      "يوم تفتح الجوال عشان شيء وتنسى وش هو.",
+      "لما تقول بنام بدري وتلقى نفسك الساعة 4 الفجر.",
+      "لما يخلص الشاحن وأنت بأكثر لحظة تحتاج فيها الجوال.",
+      "يوم تدخل المطبخ وتنسى ليش جيت.",
+      "لما تطلب شيء أونلاين وتراقب الشحنة كل عشر دقايق.",
+      "لما ترتب غرفتك وتلقى أشياء ما شفتها من سنين.",
+      "يوم تكتشف إنك صرفت فلوسك كلها وما تدري وين راحت.",
+      "لما تسمع المنبه وتقرر إن الحياة ما تستاهل.",
+      "لما تخلص شغلك وتكتشف إن فيه شغل ثاني.",
+      "الشخص اللي يعرف كل أخبار العائلة قبل أصحاب الأخبار.",
+      "اللي يسأل أسئلة وما يعجبه أي جواب.",
+      "اللي دايم يقول أنا مالي دخل وهو أكثر واحد متدخل.",
+      "اللي يضحك قبل ما يكمل السالفة.",
+      "اللي يحوّل أي نقاش إلى محاضرة.",
+      "اللي إذا زعل لازم الكل يعرف إنه زعلان.",
+      "اللي يقول ما أبي أكل وبعدين ياكل نص السفرة.",
+      "اللي دايم عنده حل لكل مشكلة إلا مشاكله.",
+      "اللي يختفي وقت التنظيف ويظهر وقت الأكل.",
+      "اللي يصحح لك المعلومة حتى لو ما طلبت منه.",
+      "لما النت يفصل وأنت بنص شيء مهم.",
+      "لما أحد يوقف قدامك بالطابور ويقول بس سؤال.",
+      "يوم تنتظر شخص يرد عليك وهو أونلاين.",
+      "لما أحد يشغّل مقطع بصوت عالي بمكان هادي.",
+      "لما تشرح سالفة من البداية ويقول لك: اختصر.",
+      "يوم تكون جوعان والمطعم يقول الطلب بيتأخر.",
+      "لما أحد يطلب منك خدمة وأنت توك جالس.",
+      "لما تكتشف إنك نسيت شيء مهم بعد ما طلعت.",
+      "لما أحد يقول لك لا تعصب وأنت أصلًا مو معصب.",
+      "لما تحاول تقنع أحد بشيء واضح وهو مصرّ يعاند.",
+      "لما تتخيل سيناريو كامل وتزعل من شيء ما صار.",
+      "يوم تتكلم مع نفسك وتكتشف إن فيه أحد يسمعك.",
+      "لما تسوي نفسك فاهم وأنت ضايع تمامًا.",
+      "لما تحاول تطلع بصورة كيوت وتطلع كأنك مصدوم.",
+      "يوم تدخل نقاش وأنت ما تعرف وش الموضوع.",
+      "لما تشوف أحد تعرفه بمكان عام وتحاول تتفادى التواصل البصري.",
+      "لما تكتشف إنك كنت تكلم نفسك بصوت عالي.",
+      "يوم تسوي خطة عبقرية وتخرب من أول خطوة.",
+      "لما تحاول تكتم الضحكة بمكان ممنوع فيه الضحك.",
+      "لما أحد يعطيك هدية وتضطر تمثل إنك تحبها.",
+      "لما تفوز بنقاش وتجلس تعيده براسك طول اليوم.",
+      "يوم أحد يشكك بقدراتك وتقرر تثبت له العكس.",
+      "لما تسوي شيء صح من أول مرة وتحس إنك عبقري.",
+      "لما تدخل مكان وأنت واثق من نفسك ثم تنسى ليش جيت.",
+      "لما أحد يمدحك وتحاول تتصرف بتواضع.",
+      "يوم تكتشف إنك كنت صح من البداية.",
+      "لما تسوي نفسك مشغول عشان ما أحد يطلب منك شيء.",
+      "لما تنجح بخطة محد كان متوقعها.",
+      "لما أحد يتحداك بشيء وأنت كنت أصلًا ما تبي تسويه.",
+      "لما تحس إنك الشخصية الرئيسية في المكان."
+    ];
+
+    const TARGET_SCORE = 10;
+    const PICK_TIME_SECONDS = 30;
+
+    // ============================
+    // 2. Firebase Initialization
+    // ============================
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'family-meme-game';
+    const firebaseConfig = JSON.parse(__firebase_config);
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    let currentUser = null;
+    let currentRoomCode = null;
+    let currentRoomData = null;
+    let currentMemes = [];
+    let unsubRoom = null;
+    let unsubMemes = null;
+
+    // Audio & Timer state
+    let isMuted = false;
+    let audioCtx = null;
+    let timerInterval = null;
+    let lastTickSecond = null;
+    let hasTriggeredAlarm = false;
+    let hasTriggeredConfetti = false;
+    let isAdvancingPhase = false;
+
+    // ============================
+    // 3. DOM Elements Helper
+    // ============================
+    const $ = (id) => document.getElementById(id);
+
+    const views = {
+      loading: $('loading-view'),
+      home: $('home-view'),
+      lobby: $('lobby-view'),
+      game: $('game-view'),
+      champion: $('champion-view')
+    };
+
+    function showView(viewName) {
+      Object.values(views).forEach(el => {
+        el.classList.add('hidden');
+        el.classList.remove('flex');
+      });
+      const target = views[viewName];
+      if (target) {
+        target.classList.remove('hidden');
+        if (viewName !== 'home' && viewName !== 'champion') {
+          target.classList.add('flex');
+        } else {
+          target.classList.add('flex');
+        }
+      }
+    }
+
+    function showToast(message, type = 'info') {
+      const colors = {
+        info: 'bg-indigo-900 border-indigo-400 text-white',
+        success: 'bg-emerald-600 border-emerald-300 text-white',
+        error: 'bg-rose-600 border-rose-300 text-white',
+        warning: 'bg-amber-500 border-amber-200 text-indigo-950'
+      };
+      const toast = document.createElement('div');
+      toast.className = `px-4 py-3 rounded-2xl border shadow-xl font-bold text-sm text-center transition-all duration-300 ${colors[type] || colors.info}`;
+      toast.textContent = message;
+      $('toast-container').appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(-10px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 3200);
+    }
+
+    function copyTextToClipboard(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast(`تم نسخ الكود: ${text}`, 'success');
+      } catch (err) {
+        showToast('تعذر النسخ التلقائي، الكود هو: ' + text, 'warning');
+      }
+      document.body.removeChild(ta);
+    }
+
+    // ============================
+    // 4. Web Audio API (Tick & Alarm)
+    // ============================
+    function ensureAudioContext() {
+      if (!audioCtx) {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (AudioContext) audioCtx = new AudioContext();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+    }
+
+    function playTickSound() {
+      if (isMuted) return;
+      ensureAudioContext();
+      if (!audioCtx) return;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(880, audioCtx.currentTime);
+      gain.gain.setValueAtTime(0.18, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.08);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.08);
+    }
+
+    function playAlarmSound() {
+      if (isMuted) return;
+      ensureAudioContext();
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      [0, 0.22, 0.44].forEach(offset => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(1046.5, now + offset);
+        gain.gain.setValueAtTime(0.28, now + offset);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.18);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now + offset);
+        osc.stop(now + offset + 0.18);
+      });
+    }
+
+    $('mute-btn').addEventListener('click', () => {
+      isMuted = !isMuted;
+      $('mute-btn').textContent = isMuted ? '🔇' : '🔊';
+      showToast(isMuted ? 'تم كتم الصوت' : 'تم تشغيل الصوت', 'info');
+    });
+
+    // ============================
+    // 5. Image Compression (Canvas)
+    // ============================
+    function compressStaticImage(file, maxWidth = 520, quality = 0.65) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            const canvas = document.createElement('canvas');
+            let width = img.width;
+            let height = img.height;
+            if (width > maxWidth) {
+              height = Math.round((height * maxWidth) / width);
+              width = maxWidth;
+            }
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, width, height);
+            resolve(canvas.toDataURL('image/jpeg', quality));
+          };
+          img.onerror = reject;
+          img.src = e.target.result;
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function readGifAsDataUrl(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (e) => resolve(e.target.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    // ============================
+    // 6. Auth & Startup
+    // ============================
+    async function initAuth() {
+      try {
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+      } catch (err) {
+        console.error('Auth error:', err);
+        showToast('تعذر تسجيل الدخول للخدمة السحابية', 'error');
+      }
+    }
+
+    onAuthStateChanged(auth, (user) => {
+      if (user) {
+        currentUser = user;
+        if (!currentRoomCode) showView('home');
+      }
+    });
+
+    initAuth();
+
+    // ============================
+    // 7. Firestore Helpers
+    // ============================
+    const roomDocRef = (code) => doc(db, 'artifacts', appId, 'public', 'data', `meme_rooms`, code);
+    const memesColRef = (code) => collection(db, 'artifacts', appId, 'public', 'data', `meme_room_${code}_memes`);
+    const memeDocRef = (code, memeId) => doc(db, 'artifacts', appId, 'public', 'data', `meme_room_${code}_memes`, memeId);
+
+    function getRandomPrompt(usedIndices = []) {
+      let available = PROMPTS_LIST.map((_, i) => i).filter(i => !usedIndices.includes(i));
+      let nextUsed = [...usedIndices];
+      if (available.length === 0) {
+        available = PROMPTS_LIST.map((_, i) => i);
+        nextUsed = [];
+      }
+      const chosenIndex = available[Math.floor(Math.random() * available.length)];
+      nextUsed.push(chosenIndex);
+      return { text: PROMPTS_LIST[chosenIndex], usedIndices: nextUsed };
+    }
+
+    // ============================
+    // 8. Create & Join Room
+    // ============================
+    function generate4DigitCode() {
+      return Math.floor(1000 + Math.random() * 9000).toString();
+    }
+
+    $('create-room-btn').addEventListener('click', async () => {
+      if (!currentUser) return showToast('جاري الاتصال، حاول بعد لحظة', 'warning');
+      const name = $('player-name-input').value.trim();
+      if (!name) return showToast('الرجاء كتابة اسمك أولاً', 'warning');
+
+      ensureAudioContext();
+      const btn = $('create-room-btn');
+      btn.disabled = true;
+
+      try {
+        let code = generate4DigitCode();
+        // Simple check to avoid collision
+        const snap = await getDoc(roomDocRef(code));
+        if (snap.exists()) code = generate4DigitCode();
+
+        const initialRoom = {
+          code,
+          hostId: currentUser.uid,
+          status: 'lobby', // lobby | picking | voting | results | champion
+          round: 1,
+          currentPrompt: '',
+          usedPrompts: [],
+          roundEndsAt: 0,
+          players: {
+            [currentUser.uid]: {
+              id: currentUser.uid,
+              name,
+              score: 0,
+              isHost: true,
+              joinedAt: Date.now()
+            }
+          },
+          submissions: {}, // uid -> memeId
+          votes: {},       // voterUid -> targetOwnerUid
+          roundWinners: [],
+          createdAt: Date.now()
+        };
+
+        await setDoc(roomDocRef(code), initialRoom);
+        enterRoom(code);
+        showToast(`تم إنشاء الغرفة بنجاح! الكود: ${code}`, 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('حدث خطأ أثناء إنشاء الغرفة', 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    $('join-room-btn').addEventListener('click', async () => {
+      if (!currentUser) return showToast('جاري الاتصال، حاول بعد لحظة', 'warning');
+      const name = $('player-name-input').value.trim();
+      const code = $('join-code-input').value.trim();
+      if (!name) return showToast('الرجاء كتابة اسمك أولاً', 'warning');
+      if (!/^\d{4}$/.test(code)) return showToast('الرجاء إدخال كود مكون من 4 أرقام', 'warning');
+
+      ensureAudioContext();
+      const btn = $('join-room-btn');
+      btn.disabled = true;
+
+      try {
+        const ref = roomDocRef(code);
+        const snap = await getDoc(ref);
+        if (!snap.exists()) {
+          showToast('لا توجد غرفة بهذا الكود!', 'error');
+          return;
+        }
+        const data = snap.data();
+        const updatedPlayers = {
+          ...(data.players || {}),
+          [currentUser.uid]: {
+            id: currentUser.uid,
+            name,
+            score: data.players?.[currentUser.uid]?.score || 0,
+            isHost: data.hostId === currentUser.uid,
+            joinedAt: Date.now()
+          }
+        };
+        await updateDoc(ref, { players: updatedPlayers });
+        enterRoom(code);
+        showToast(`انضممت إلى الغرفة ${code}!`, 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('حدث خطأ أثناء الانضمام للغرفة', 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    function enterRoom(code) {
+      currentRoomCode = code;
+      hasTriggeredConfetti = false;
+      $('header-room-info').classList.remove('hidden');
+      $('leave-room-btn').classList.remove('hidden');
+      $('header-room-code').textContent = code;
+      $('lobby-room-code').textContent = code;
+
+      if (unsubRoom) unsubRoom();
+      if (unsubMemes) unsubMemes();
+
+      unsubRoom = onSnapshot(roomDocRef(code), (snap) => {
+        if (!snap.exists()) {
+          showToast('تم إغلاق الغرفة', 'warning');
+          leaveRoom();
+          return;
+        }
+        currentRoomData = snap.data();
+        renderRoomState();
+      }, (err) => {
+        console.error('Room snapshot error:', err);
+      });
+
+      unsubMemes = onSnapshot(memesColRef(code), (snap) => {
+        currentMemes = [];
+        snap.forEach(d => currentMemes.push({ id: d.id, ...d.data() }));
+        currentMemes.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+        renderMemesInLobby();
+        if (currentRoomData?.status === 'picking') renderPickingGrid();
+        if (currentRoomData?.status === 'voting') renderVotingGrid();
+        if (currentRoomData?.status === 'results') renderResultsGrid();
+      }, (err) => {
+        console.error('Memes snapshot error:', err);
+      });
+    }
+
+    function leaveRoom() {
+      if (unsubRoom) { unsubRoom(); unsubRoom = null; }
+      if (unsubMemes) { unsubMemes(); unsubMemes = null; }
+      if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+      currentRoomCode = null;
+      currentRoomData = null;
+      currentMemes = [];
+      $('header-room-info').classList.add('hidden');
+      $('leave-room-btn').classList.add('hidden');
+      $('header-round-badge').classList.add('hidden');
+      showView('home');
+    }
+
+    $('leave-room-btn').addEventListener('click', leaveRoom);
+    $('copy-code-btn').addEventListener('click', () => currentRoomCode && copyTextToClipboard(currentRoomCode));
+    $('lobby-copy-btn').addEventListener('click', () => currentRoomCode && copyTextToClipboard(currentRoomCode));
+
+    // ============================
+    // 9. Host Meme Upload (Multiple + Compression)
+    // ============================
+    $('meme-file-input').addEventListener('change', async (e) => {
+      const files = Array.from(e.target.files || []);
+      if (!files.length || !currentRoomData || currentRoomData.hostId !== currentUser?.uid) return;
+
+      const progressWrap = $('upload-progress-container');
+      const progressBar = $('upload-progress-bar');
+      const progressText = $('upload-progress-text');
+      const progressPercent = $('upload-progress-percent');
+
+      progressWrap.classList.remove('hidden');
+      let completed = 0;
+
+      for (const file of files) {
+        try {
+          const isGif = file.type === 'image/gif' || file.name.toLowerCase().endsWith('.gif');
+          let dataUrl = '';
+
+          if (isGif) {
+            if (file.size > 900 * 1024) {
+              showToast(`الملف ${file.name} أكبر من 900KB وقد لا يُحفظ`, 'warning');
+              completed++;
+              continue;
+            }
+            dataUrl = await readGifAsDataUrl(file);
+          } else {
+            dataUrl = await compressStaticImage(file, 520, 0.65);
+          }
+
+          await addDoc(memesColRef(currentRoomCode), {
+            url: dataUrl,
+            isGif,
+            createdAt: Date.now()
+          });
+        } catch (err) {
+          console.error('Upload error:', err);
+          showToast(`فشل رفع ${file.name}`, 'error');
+        }
+        completed++;
+        const pct = Math.round((completed / files.length) * 100);
+        progressBar.style.width = `${pct}%`;
+        progressPercent.textContent = `${pct}%`;
+        progressText.textContent = `جاري معالجة ورفع (${completed} من ${files.length})...`;
+      }
+
+      e.target.value = '';
+      showToast('تم رفع الميمز بنجاح! 🎉', 'success');
+      setTimeout(() => {
+        progressWrap.classList.add('hidden');
+        progressBar.style.width = '0%';
+      }, 1200);
+    });
+
+    // ============================
+    // 10. Render Functions
+    // ============================
+    function isHost() {
+      return currentRoomData && currentUser && currentRoomData.hostId === currentUser.uid;
+    }
+
+    function renderRoomState() {
+      const r = currentRoomData;
+      if (!r) return;
+
+      $('header-round-num').textContent = r.round || 1;
+      $('game-round-num').textContent = r.round || 1;
+
+      if (r.status === 'lobby') {
+        if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+        $('header-round-badge').classList.add('hidden');
+        showView('lobby');
+        renderLobby();
+      } else if (r.status === 'champion') {
+        if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+        $('header-round-badge').classList.add('hidden');
+        showView('champion');
+        renderChampion();
+      } else {
+        $('header-round-badge').classList.remove('hidden');
+        showView('game');
+        renderGamePhase();
+      }
+    }
+
+    function renderLobby() {
+      const r = currentRoomData;
+      const players = Object.values(r.players || {}).sort((a, b) => (a.joinedAt || 0) - (b.joinedAt || 0));
+      $('lobby-player-count').textContent = players.length;
+
+      $('lobby-players-list').innerHTML = players.map(p => `
+        <div class="flex items-center justify-between bg-indigo-50 px-3 py-2.5 rounded-2xl border border-indigo-100">
+          <div class="flex items-center gap-2">
+            <span class="w-8 h-8 rounded-full bg-indigo-900 text-amber-400 flex items-center justify-center font-black text-sm">
+              ${p.isHost ? '👑' : '😄'}
+            </span>
+            <span class="font-bold text-indigo-950 text-sm">${escapeHtml(p.name)}</span>
+          </div>
+          ${p.isHost ? '<span class="text-[11px] font-black bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full">المضيف</span>' : ''}
+        </div>
+      `).join('');
+
+      if (isHost()) {
+        $('host-upload-controls').classList.remove('hidden');
+        $('non-host-meme-notice').classList.add('hidden');
+        $('start-game-btn').classList.remove('hidden');
+        $('waiting-host-msg').classList.add('hidden');
+      } else {
+        $('host-upload-controls').classList.add('hidden');
+        $('non-host-meme-notice').classList.remove('hidden');
+        $('start-game-btn').classList.add('hidden');
+        $('waiting-host-msg').classList.remove('hidden');
+      }
+
+      renderMemesInLobby();
+    }
+
+    function renderMemesInLobby() {
+      $('lobby-meme-count').textContent = currentMemes.length;
+      const grid = $('lobby-memes-grid');
+      const empty = $('empty-memes-hint');
+
+      if (currentMemes.length === 0) {
+        grid.classList.add('hidden');
+        empty.classList.remove('hidden');
+        return;
+      }
+      grid.classList.remove('hidden');
+      empty.classList.add('hidden');
+
+      grid.innerHTML = currentMemes.map(m => `
+        <div class="relative group rounded-xl overflow-hidden shadow-sm border border-indigo-200 bg-white">
+          <img src="${m.url}" alt="meme" class="w-full meme-thumb" />
+          ${m.isGif ? '<span class="absolute bottom-1 right-1 bg-black/70 text-white text-[10px] font-black px-1.5 py-0.5 rounded">GIF</span>' : ''}
+          ${isHost() ? `
+            <button data-delete-meme="${m.id}" class="absolute top-1 left-1 bg-rose-600/90 hover:bg-rose-700 text-white w-6 h-6 rounded-full text-xs font-black flex items-center justify-center shadow">
+              ×
+            </button>
+          ` : ''}
+        </div>
+      `).join('');
+
+      grid.querySelectorAll('[data-delete-meme]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const memeId = btn.getAttribute('data-delete-meme');
+          try {
+            await deleteDoc(memeDocRef(currentRoomCode, memeId));
+          } catch (err) {
+            showToast('تعذر حذف الصورة', 'error');
+          }
+        });
+      });
+    }
+
+    function renderGamePhase() {
+      const r = currentRoomData;
+      $('game-prompt-text').textContent = r.currentPrompt || '...';
+
+      $('phase-picking').classList.add('hidden');
+      $('phase-voting').classList.add('hidden');
+      $('phase-results').classList.add('hidden');
+
+      if (r.status === 'picking') {
+        $('phase-badge').textContent = 'مرحلة اختيار الميم';
+        $('phase-picking').classList.remove('hidden');
+        $('phase-picking').classList.add('flex');
+        $('timer-bar-wrapper').classList.remove('hidden');
+        $('timer-display').classList.remove('hidden');
+        renderPickingGrid();
+        startTimerLoop();
+        checkAutoAdvanceToVoting();
+      } else if (r.status === 'voting') {
+        if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+        $('phase-badge').textContent = 'مرحلة التصويت المجهول';
+        $('phase-voting').classList.remove('hidden');
+        $('phase-voting').classList.add('flex');
+        $('timer-bar-wrapper').classList.add('hidden');
+        $('timer-display').classList.add('hidden');
+        renderVotingGrid();
+        checkAutoAdvanceToResults();
+      } else if (r.status === 'results') {
+        if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+        $('phase-badge').textContent = 'نتائج الجولة';
+        $('phase-results').classList.remove('hidden');
+        $('phase-results').classList.add('flex');
+        $('timer-bar-wrapper').classList.add('hidden');
+        $('timer-display').classList.add('hidden');
+        renderResultsGrid();
+      }
+
+      renderScoreboard();
+    }
+
+    function startTimerLoop() {
+      if (timerInterval) clearInterval(timerInterval);
+      lastTickSecond = null;
+      hasTriggeredAlarm = false;
+
+      const tick = () => {
+        if (!currentRoomData || currentRoomData.status !== 'picking') return;
+        const remainingMs = Math.max(0, (currentRoomData.roundEndsAt || 0) - Date.now());
+        const remainingSec = Math.ceil(remainingMs / 1000);
+
+        const display = $('timer-display');
+        const bar = $('timer-bar');
+        display.textContent = `${remainingSec} ث`;
+        const pct = Math.max(0, Math.min(100, (remainingMs / (PICK_TIME_SECONDS * 1000)) * 100));
+        bar.style.width = `${pct}%`;
+
+        if (remainingSec <= 10 && remainingSec > 0) {
+          bar.className = 'h-full bg-gradient-to-l from-rose-500 to-red-600 transition-all duration-300';
+          display.classList.add('timer-danger');
+          if (lastTickSecond !== remainingSec) {
+            playTickSound();
+            lastTickSecond = remainingSec;
+          }
+        } else if (remainingSec === 0) {
+          bar.className = 'h-full bg-red-600 transition-all duration-300';
+          display.classList.add('timer-danger');
+          if (!hasTriggeredAlarm) {
+            playAlarmSound();
+            hasTriggeredAlarm = true;
+          }
+          if (isHost()) moveToVotingPhase();
+        } else {
+          bar.className = 'h-full bg-gradient-to-l from-emerald-500 to-indigo-600 transition-all duration-300';
+          display.classList.remove('timer-danger');
+        }
+      };
+
+      tick();
+      timerInterval = setInterval(tick, 250);
+    }
+
+    function renderPickingGrid() {
+      const r = currentRoomData;
+      const playersCount = Object.keys(r.players || {}).length;
+      const subs = r.submissions || {};
+      const mySubmission = subs[currentUser?.uid];
+
+      $('picked-status-count').textContent = `تم الاختيار: ${Object.keys(subs).length} / ${playersCount}`;
+      if (mySubmission) {
+        $('my-picked-banner').classList.remove('hidden');
+      } else {
+        $('my-picked-banner').classList.add('hidden');
+      }
+
+      const grid = $('picking-memes-grid');
+      grid.innerHTML = currentMemes.map(m => {
+        const isSelected = mySubmission === m.id;
+        return `
+          <button data-pick-meme="${m.id}" class="relative rounded-2xl overflow-hidden bg-white p-1.5 shadow-lg transition hover:scale-[1.03] active:scale-[0.98] ${isSelected ? 'selected-ring' : 'border-2 border-transparent'}">
+            <img src="${m.url}" alt="meme" class="w-full meme-thumb" />
+            ${m.isGif ? '<span class="absolute bottom-2.5 right-2.5 bg-black/70 text-white text-[10px] font-black px-1.5 py-0.5 rounded">GIF</span>' : ''}
+            ${isSelected ? '<span class="absolute top-2.5 left-2.5 bg-amber-400 text-indigo-950 font-black text-xs px-2 py-0.5 rounded-full shadow">اختيارك ✓</span>' : ''}
+          </button>
+        `;
+      }).join('');
+
+      grid.querySelectorAll('[data-pick-meme]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          ensureAudioContext();
+          const memeId = btn.getAttribute('data-pick-meme');
+          try {
+            await updateDoc(roomDocRef(currentRoomCode), {
+              [`submissions.${currentUser.uid}`]: memeId
+            });
+          } catch (err) {
+            showToast('تعذر حفظ اختيارك', 'error');
+          }
+        });
+      });
+    }
+
+    function renderVotingGrid() {
+      const r = currentRoomData;
+      const playersCount = Object.keys(r.players || {}).length;
+      const subs = r.submissions || {};
+      const votes = r.votes || {};
+      const myVote = votes[currentUser?.uid];
+
+      $('voted-status-count').textContent = `صوّتوا: ${Object.keys(votes).length} / ${playersCount}`;
+      if (myVote) {
+        $('my-voted-banner').classList.remove('hidden');
+      } else {
+        $('my-voted-banner').classList.add('hidden');
+      }
+
+      // Deterministic shuffle order per round so cards are anonymous
+      const entries = Object.entries(subs).sort(([a], [b]) => a.localeCompare(b));
+      const grid = $('voting-cards-grid');
+
+      if (entries.length === 0) {
+        grid.innerHTML = `<div class="col-span-full text-center glass-dark p-6 rounded-2xl font-bold">لم يقم أحد باختيار ميم في هذه الجولة!</div>`;
+        return;
+      }
+
+      grid.innerHTML = entries.map(([ownerId, memeId]) => {
+        const meme = currentMemes.find(m => m.id === memeId);
+        const isMine = ownerId === currentUser?.uid;
+        const isVoted = myVote === ownerId;
+        const imgUrl = meme ? meme.url : 'https://placehold.co/400x400/312e81/ffffff?text=MEME';
+
+        return `
+          <div class="glass-card rounded-3xl p-3 flex flex-col gap-3 ${isVoted ? 'selected-ring' : ''}">
+            <div class="relative rounded-2xl overflow-hidden bg-indigo-50">
+              <img src="${imgUrl}" alt="meme" class="w-full meme-thumb" />
+            </div>
+            ${isMine ? `
+              <button disabled class="w-full py-2.5 rounded-xl bg-indigo-100 text-indigo-500 font-black text-sm cursor-not-allowed">
+                بطاقتك 😊 (لا يمكنك التصويت لنفسك)
+              </button>
+            ` : `
+              <button data-vote-owner="${ownerId}" class="w-full py-2.5 rounded-xl font-black text-sm transition ${isVoted ? 'bg-emerald-600 text-white' : 'btn-secondary'}">
+                ${isVoted ? 'تم التصويت لهذه البطاقة ✓' : 'صوّت لهذا الميم 😂'}
+              </button>
+            `}
+          </div>
+        `;
+      }).join('');
+
+      grid.querySelectorAll('[data-vote-owner]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          ensureAudioContext();
+          const targetOwnerId = btn.getAttribute('data-vote-owner');
+          if (targetOwnerId === currentUser?.uid) return;
+          try {
+            await updateDoc(roomDocRef(currentRoomCode), {
+              [`votes.${currentUser.uid}`]: targetOwnerId
+            });
+          } catch (err) {
+            showToast('تعذر تسجيل التصويت', 'error');
+          }
+        });
+      });
+    }
+
+    function renderResultsGrid() {
+      const r = currentRoomData;
+      const subs = r.submissions || {};
+      const votes = r.votes || {};
+      const players = r.players || {};
+      const winners = r.roundWinners || [];
+
+      // Count votes per owner
+      const voteCounts = {};
+      Object.values(votes).forEach(targetId => {
+        voteCounts[targetId] = (voteCounts[targetId] || 0) + 1;
+      });
+
+      if (winners.length > 0) {
+        const names = winners.map(id => players[id]?.name || 'لاعب').join(' و ');
+        $('round-winner-text').textContent = `الفائز بالجولة (+1 نقطة): ${names} 🏆`;
+      } else {
+        $('round-winner-text').textContent = 'لم تُسجّل أصوات في هذه الجولة!';
+      }
+
+      const entries = Object.entries(subs).sort(([a], [b]) => (voteCounts[b] || 0) - (voteCounts[a] || 0));
+      $('results-cards-grid').innerHTML = entries.map(([ownerId, memeId]) => {
+        const meme = currentMemes.find(m => m.id === memeId);
+        const ownerName = players[ownerId]?.name || 'لاعب';
+        const count = voteCounts[ownerId] || 0;
+        const isWinner = winners.includes(ownerId);
+        const imgUrl = meme ? meme.url : 'https://placehold.co/400x400/312e81/ffffff?text=MEME';
+
+        return `
+          <div class="glass-card rounded-3xl p-3 flex flex-col gap-2.5 ${isWinner ? 'selected-ring' : ''}">
+            <div class="relative rounded-2xl overflow-hidden bg-indigo-50">
+              <img src="${imgUrl}" alt="meme" class="w-full meme-thumb" />
+              ${isWinner ? '<span class="absolute top-2 right-2 bg-amber-400 text-indigo-950 font-black text-xs px-2.5 py-1 rounded-full shadow">🏆 فائز +1</span>' : ''}
+            </div>
+            <div class="flex items-center justify-between px-1">
+              <span class="font-black text-indigo-950 text-sm">${escapeHtml(ownerName)}</span>
+              <span class="bg-indigo-100 text-indigo-900 font-black text-xs px-2.5 py-1 rounded-full">${count} صوت</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      if (isHost()) {
+        $('next-round-btn').classList.remove('hidden');
+        $('waiting-next-round-msg').classList.add('hidden');
+      } else {
+        $('next-round-btn').classList.add('hidden');
+        $('waiting-next-round-msg').classList.remove('hidden');
+      }
+    }
+
+    function renderScoreboard() {
+      const players = Object.values(currentRoomData?.players || {}).sort((a, b) => (b.score || 0) - (a.score || 0));
+      $('scoreboard-list').innerHTML = players.map((p, idx) => {
+        const score = p.score || 0;
+        const pct = Math.min(100, Math.round((score / TARGET_SCORE) * 100));
+        return `
+          <div class="bg-indigo-50 rounded-2xl p-3 border border-indigo-100">
+            <div class="flex items-center justify-between text-sm font-bold text-indigo-950 mb-1.5">
+              <span>${idx === 0 && score > 0 ? '👑 ' : ''}${escapeHtml(p.name)}</span>
+              <span class="text-amber-600 font-black">${score} / ${TARGET_SCORE}</span>
+            </div>
+            <div class="w-full h-2.5 bg-indigo-200 rounded-full overflow-hidden">
+              <div class="h-full bg-gradient-to-l from-amber-400 to-indigo-600 transition-all duration-500" style="width: ${pct}%"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderChampion() {
+      const players = Object.values(currentRoomData?.players || {}).sort((a, b) => (b.score || 0) - (a.score || 0));
+      const top = players[0];
+      $('champion-name').textContent = top ? top.name : '---';
+
+      $('final-leaderboard').innerHTML = players.map((p, i) => `
+        <div class="flex items-center justify-between bg-white px-4 py-2.5 rounded-xl border border-indigo-100 shadow-sm">
+          <div class="flex items-center gap-2">
+            <span class="font-black text-lg">${i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `#${i + 1}`}</span>
+            <span class="font-bold text-indigo-950">${escapeHtml(p.name)}</span>
+          </div>
+          <span class="font-black text-amber-600">${p.score || 0} / ${TARGET_SCORE}</span>
+        </div>
+      `).join('');
+
+      if (isHost()) {
+        $('play-again-btn').classList.remove('hidden');
+        $('waiting-replay-msg').classList.add('hidden');
+      } else {
+        $('play-again-btn').classList.add('hidden');
+        $('waiting-replay-msg').classList.remove('hidden');
+      }
+
+      if (!hasTriggeredConfetti && typeof confetti === 'function') {
+        hasTriggeredConfetti = true;
+        fireConfetti();
+      }
+    }
+
+    function fireConfetti() {
+      const duration = 4000;
+      const end = Date.now() + duration;
+      (function frame() {
+        confetti({ particleCount: 6, angle: 60, spread: 60, origin: { x: 0 } });
+        confetti({ particleCount: 6, angle: 120, spread: 60, origin: { x: 1 } });
+        if (Date.now() < end) requestAnimationFrame(frame);
+      })();
+    }
+
+    // ============================
+    // 11. Game Transitions (Host Driven)
+    // ============================
+    $('start-game-btn').addEventListener('click', async () => {
+      if (!isHost()) return;
+      if (currentMemes.length === 0) {
+        return showToast('ارفع صورة ميم واحدة على الأقل قبل بدء اللعبة!', 'warning');
+      }
+      const { text, usedIndices } = getRandomPrompt(currentRoomData.usedPrompts || []);
+      try {
+        await updateDoc(roomDocRef(currentRoomCode), {
+          status: 'picking',
+          round: 1,
+          currentPrompt: text,
+          usedPrompts: usedIndices,
+          roundEndsAt: Date.now() + PICK_TIME_SECONDS * 1000,
+          submissions: {},
+          votes: {},
+          roundWinners: []
+        });
+      } catch (err) {
+        showToast('تعذر بدء اللعبة', 'error');
+      }
+    });
+
+    async function checkAutoAdvanceToVoting() {
+      if (!isHost() || isAdvancingPhase || currentRoomData?.status !== 'picking') return;
+      const totalPlayers = Object.keys(currentRoomData.players || {}).length;
+      const totalSubs = Object.keys(currentRoomData.submissions || {}).length;
+      if (totalPlayers > 0 && totalSubs >= totalPlayers) {
+        await moveToVotingPhase();
+      }
+    }
+
+    async function moveToVotingPhase() {
+      if (!isHost() || isAdvancingPhase || currentRoomData?.status !== 'picking') return;
+      isAdvancingPhase = true;
+      try {
+        await updateDoc(roomDocRef(currentRoomCode), {
+          status: 'voting'
+        });
+      } catch (err) {
+        console.error(err);
+      } finally {
+        isAdvancingPhase = false;
+      }
+    }
+
+    async function checkAutoAdvanceToResults() {
+      if (!isHost() || isAdvancingPhase || currentRoomData?.status !== 'voting') return;
+      const totalPlayers = Object.keys(currentRoomData.players || {}).length;
+      const totalSubs = Object.keys(currentRoomData.submissions || {}).length;
+      const totalVotes = Object.keys(currentRoomData.votes || {}).length;
+      if (totalSubs <= 1 && totalPlayers >= 1) {
+        // Not enough cards to vote normally
+        await calculateAndShowResults();
+        return;
+      }
+      if (totalPlayers > 0 && totalVotes >= totalPlayers) {
+        await calculateAndShowResults();
+      }
+    }
+
+    async function calculateAndShowResults() {
+      if (!isHost() || isAdvancingPhase || currentRoomData?.status !== 'voting') return;
+      isAdvancingPhase = true;
+      try {
+        const votes = currentRoomData.votes || {};
+        const voteCounts = {};
+        Object.values(votes).forEach(ownerId => {
+          voteCounts[ownerId] = (voteCounts[ownerId] || 0) + 1;
+        });
+
+        let maxVotes = 0;
+        Object.values(voteCounts).forEach(c => { if (c > maxVotes) maxVotes = c; });
+
+        const winners = maxVotes > 0
+          ? Object.keys(voteCounts).filter(id => voteCounts[id] === maxVotes)
+          : [];
+
+        const updatedPlayers = { ...(currentRoomData.players || {}) };
+        winners.forEach(wId => {
+          if (updatedPlayers[wId]) {
+            updatedPlayers[wId].score = (updatedPlayers[wId].score || 0) + 1;
+          }
+        });
+
+        await updateDoc(roomDocRef(currentRoomCode), {
+          status: 'results',
+          players: updatedPlayers,
+          roundWinners: winners
+        });
+
+        if (winners.length > 0 && typeof confetti === 'function') {
+          confetti({ particleCount: 55, spread: 70, origin: { y: 0.7 } });
+        }
+      } catch (err) {
+        console.error(err);
+      } finally {
+        isAdvancingPhase = false;
+      }
+    }
+
+    $('next-round-btn').addEventListener('click', async () => {
+      if (!isHost()) return;
+      const players = Object.values(currentRoomData.players || {});
+      const hasChampion = players.some(p => (p.score || 0) >= TARGET_SCORE);
+
+      if (hasChampion) {
+        await updateDoc(roomDocRef(currentRoomCode), { status: 'champion' });
+        return;
+      }
+
+      const { text, usedIndices } = getRandomPrompt(currentRoomData.usedPrompts || []);
+      await updateDoc(roomDocRef(currentRoomCode), {
+        status: 'picking',
+        round: (currentRoomData.round || 1) + 1,
+        currentPrompt: text,
+        usedPrompts: usedIndices,
+        roundEndsAt: Date.now() + PICK_TIME_SECONDS * 1000,
+        submissions: {},
+        votes: {},
+        roundWinners: []
+      });
+    });
+
+    $('play-again-btn').addEventListener('click', async () => {
+      if (!isHost()) return;
+      const resetPlayers = {};
+      Object.entries(currentRoomData.players || {}).forEach(([id, p]) => {
+        resetPlayers[id] = { ...p, score: 0 };
+      });
+      hasTriggeredConfetti = false;
+      await updateDoc(roomDocRef(currentRoomCode), {
+        status: 'lobby',
+        round: 1,
+        currentPrompt: '',
+        usedPrompts: [],
+        roundEndsAt: 0,
+        players: resetPlayers,
+        submissions: {},
+        votes: {},
+        roundWinners: []
+      });
+      showToast('تم تصفير النقاط! جاهزون للعبة جديدة 🎉', 'success');
+    });
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+  </script>
+</body>
+</html>

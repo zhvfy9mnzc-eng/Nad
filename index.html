@@ -39,7 +39,7 @@
     <header class="glass rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
       <div>
         <h1 class="text-2xl sm:text-3xl font-black text-amber-400">ميمز العائلة</h1>
-        <p class="text-xs sm:text-sm text-slate-300">غرف مباشرة • مؤقت 20 ثانية • تصويت مجهول • فوز من 10 نقاط</p>
+        <p class="text-xs sm:text-sm text-slate-300">غرف مباشرة • مؤقت دقيقتين • تصويت مجهول • فوز من 10 نقاط</p>
       </div>
       <div class="flex items-center gap-2 flex-wrap">
         <button id="sound-toggle-btn" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 border border-slate-600 transition">
@@ -321,8 +321,9 @@
     ];
 
     const TARGET_SCORE = 10;
-    const PICK_TIME_SECONDS = 20;
-    const VOTE_TIME_SECONDS = 10;
+    const HAND_SIZE = 10;
+    const PICK_TIME_SECONDS = 120;
+    const VOTE_TIME_SECONDS = 120;
 
     const appId = 'family-meme-game';
     const firebaseConfig = {
@@ -350,6 +351,7 @@
     let soundEnabled = true;
     let latestRoomData = null;
     let tallyInFlightRound = null;
+    let usedMemeIdsByPlayer = {};
 
     const $ = (id) => document.getElementById(id);
 
@@ -514,8 +516,8 @@
         hostUid: currentUser.uid,
         players: { [currentUser.uid]: { name, score: 0 } },
         targetScore: TARGET_SCORE,
-        pickTimeSeconds: 20,
-        voteTimeSeconds: 10,
+        pickTimeSeconds: 120,
+        voteTimeSeconds: 120,
         round: 0,
         phase: "lobby",
         prompt: "",
@@ -524,6 +526,8 @@
         roundMemes: [],
         submissions: {},
         votes: {},
+        handsByPlayer: {},
+        usedMemeIdsByPlayer: {},
         roundWinnerUid: null,
         championUid: null,
         phaseEndsAt: null,
@@ -582,7 +586,7 @@
 
     function renderHostPrepPanel(data) {
       const isHost = data.hostUid === currentUser?.uid;
-      const showPrep = isHost && (data.phase === "lobby" || data.phase === "results");
+      const showPrep = isHost && data.phase === "lobby" && (data.round || 0) === 0;
       $("host-prep-panel").classList.toggle("hidden", !showPrep);
       if (!showPrep) return;
 
@@ -625,15 +629,35 @@
       return copy;
     }
 
-    function dealMemesToPlayers(memes, playerUids) {
-      const shuffled = shuffleArray(memes);
-      const hands = {};
-      playerUids.forEach(uid => { hands[uid] = []; });
-      if (!playerUids.length) return hands;
+    function buildPlayerFixedHand(poolMemes, count = HAND_SIZE) {
+      const unique = [];
+      const seen = new Set();
+      shuffleArray(poolMemes).forEach((m) => {
+        if (!seen.has(m.id)) {
+          seen.add(m.id);
+          unique.push(m);
+        }
+      });
+      // Pad from STARTER_MEMES or cloned pool items if fewer than 10 unique
+      let i = 0;
+      while (unique.length < count) {
+        const src = STARTER_MEMES[i % STARTER_MEMES.length];
+        const candidateId = unique.some(x => x.id === src.id) ? `${src.id}_x${i}` : src.id;
+        unique.push({ ...src, id: candidateId });
+        i += 1;
+      }
+      return unique.slice(0, count);
+    }
 
-      shuffled.forEach((meme, idx) => {
-        const uid = playerUids[idx % playerUids.length];
-        hands[uid].push(meme);
+    function dealMemesToPlayers(memes, playerUids, existingHands = {}) {
+      const hands = {};
+      playerUids.forEach((uid) => {
+        const prev = existingHands[uid];
+        if (Array.isArray(prev) && prev.length > 0) {
+          hands[uid] = prev;
+        } else {
+          hands[uid] = buildPlayerFixedHand(memes, HAND_SIZE);
+        }
       });
       return hands;
     }
@@ -645,7 +669,8 @@
       if (!chosenMemes.length) chosenMemes = STARTER_MEMES.slice(0, 4);
 
       const playerUids = Object.keys(data.players || {});
-      const handsByPlayer = dealMemesToPlayers(chosenMemes, playerUids);
+      const handsByPlayer = dealMemesToPlayers(chosenMemes, playerUids, data.handsByPlayer || {});
+      const usedMemeIdsByPlayer = { ...(data.usedMemeIdsByPlayer || {}) };
 
       const next = pickNextPrompt(data.usedPrompts || []);
       const usedPrompts = (data.usedPrompts || []).length >= PROMPTS_LIST.length ? [next.idx] : [...(data.usedPrompts || []), next.idx];
@@ -672,6 +697,7 @@
         usedPrompts,
         roundMemes: [],
         handsByPlayer: compactHands,
+        usedMemeIdsByPlayer,
         submissions: {},
         votes: {},
         roundWinnerUid: null,
@@ -939,34 +965,45 @@
       e.target.value = "";
     });
 
-    function renderHand(roomMemes = []) {
-      const allMemes = [...roomMemes, ...STARTER_MEMES];
+    function renderHand(roomMemes = [], usedIds = []) {
+      const usedSet = new Set(usedIds || []);
+      const handList = (roomMemes || []).slice(0, HAND_SIZE);
       const grid = $("hand-grid");
       grid.innerHTML = "";
 
-      allMemes.forEach((meme) => {
-        const isSelected = selectedHandMeme?.id === meme.id;
+      handList.forEach((meme) => {
+        const isUsed = usedSet.has(meme.id);
+        const isSelected = !isUsed && selectedHandMeme?.id === meme.id;
         const card = document.createElement("button");
         card.type = "button";
-        card.className = `rounded-xl bg-slate-900/85 border-2 p-3 text-center transition flex flex-col items-center justify-between gap-2 ${isSelected ? "meme-card-selected border-amber-400" : "border-slate-700 hover:border-slate-500"}`;
+        card.disabled = isUsed;
+        card.className = `rounded-xl bg-slate-900/85 border-2 p-3 text-center transition flex flex-col items-center justify-between gap-2 ${
+          isUsed
+            ? "border-slate-800 opacity-40 cursor-not-allowed"
+            : isSelected
+            ? "meme-card-selected border-amber-400"
+            : "border-slate-700 hover:border-slate-500"
+        }`;
 
         if (meme.imageUrl) {
           card.innerHTML = `
             <img src="${meme.imageUrl}" alt="${meme.label}" class="w-full h-28 object-cover rounded-lg" />
-            <span class="text-xs font-bold text-slate-200 truncate w-full">${meme.label}</span>
+            <span class="text-xs font-bold text-slate-200 truncate w-full">${isUsed ? "مستخدمة ✓" : meme.label}</span>
           `;
         } else {
           card.innerHTML = `
             <div class="text-4xl py-3">${meme.emoji}</div>
-            <span class="text-xs font-bold text-slate-200">${meme.label}</span>
+            <span class="text-xs font-bold text-slate-200">${isUsed ? "مستخدمة ✓" : meme.label}</span>
           `;
         }
 
-        card.addEventListener("click", () => {
-          selectedHandMeme = meme;
-          $("submit-meme-btn").disabled = false;
-          renderHand(roomMemes);
-        });
+        if (!isUsed) {
+          card.addEventListener("click", () => {
+            selectedHandMeme = meme;
+            $("submit-meme-btn").disabled = false;
+            renderHand(handList, usedIds);
+          });
+        }
         grid.appendChild(card);
       });
     }
@@ -991,8 +1028,17 @@
           submissions: { [currentUser.uid]: subPayload }
         }, { merge: true });
       }
+      const currentUsed = new Set((latestRoomData?.usedMemeIdsByPlayer?.[currentUser.uid]) || []);
+      currentUsed.add(selectedHandMeme.id);
+      try {
+        await updateDoc(getRoomRef(currentRoomCode), {
+          [`usedMemeIdsByPlayer.${currentUser.uid}`]: Array.from(currentUsed)
+        });
+      } catch (_) {}
+      selectedHandMeme = null;
+      $("submit-meme-btn").disabled = true;
       $("submit-meme-btn").textContent = "تم إرسال البطاقة ✓";
-      showToast("تم إرسال بطاقتك بنجاح!");
+      showToast("تم إرسال بطاقتك بنجاح! (لن تظهر لك مرة أخرى)");
     });
 
     function startTimer(data) {
@@ -1112,8 +1158,9 @@
           const cached = mediaCache.get(m.id);
           return cached ? { ...m, imageUrl: m.imageUrl || cached.imageUrl } : m;
         });
-        const fallbackHand = STARTER_MEMES;
-        renderHand(hydratedHand.length ? hydratedHand : fallbackHand);
+        const fallbackHand = buildPlayerFixedHand(STARTER_MEMES, HAND_SIZE);
+        const usedIds = (data.usedMemeIdsByPlayer && data.usedMemeIdsByPlayer[currentUser?.uid]) || [];
+        renderHand(hydratedHand.length ? hydratedHand : fallbackHand, usedIds);
 
         if (isHost && total >= 2 && count >= total) {
           moveToVoting(data);
@@ -1185,10 +1232,8 @@
           grid.appendChild(card);
         });
 
-        const subUids = Object.keys(submissions);
-        const validVoteCount = Object.entries(votes).filter(([vUid, tUid]) => vUid !== tUid && submissions[tUid]).length;
-        const canFinishEarly = subUids.length >= 2 && validVoteCount >= subUids.length;
-        if (isHost && canFinishEarly) {
+        const allVoted = total >= 2 && voteCount >= total;
+        if (isHost && allVoted) {
           tallyVotesAndFinish(data);
         }
       }

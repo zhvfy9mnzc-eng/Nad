@@ -216,7 +216,7 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-    import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+    import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot, serverTimestamp, collection, writeBatch } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
     const PROMPTS_LIST = [
       "يوم أمي تقول: تعالوا أبيكم بموضوع.",
@@ -422,6 +422,32 @@
         }
         latestRoomData = snap.data();
         renderRoom(latestRoomData);
+        const metaIds = (latestRoomData.roomMemeMeta || []).map(m => m.id);
+        const missingIds = metaIds.filter(id => !mediaCache.has(id));
+        if (missingIds.length) {
+          (async () => {
+            await loadMediaLocally(missingIds);
+            const stillMissing = missingIds.filter(id => !mediaCache.has(id));
+            if (stillMissing.length) {
+              const { getDocs } = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js");
+              const colRef = collection(db, "artifacts", appId, "public", "data", "rooms", code, "media");
+              const docsSnap = await getDocs(colRef).catch(() => null);
+              if (docsSnap) {
+                const fetched = [];
+                docsSnap.forEach(d => {
+                  const val = d.data();
+                  if (val && val.id) fetched.push(val);
+                });
+                if (fetched.length) {
+                  await saveMediaLocally(fetched);
+                  if (latestRoomData) renderRoom(latestRoomData);
+                }
+              }
+            } else if (latestRoomData) {
+              renderRoom(latestRoomData);
+            }
+          })();
+        }
       });
     }
 
@@ -541,8 +567,11 @@
 
     function getAllAvailableMemes(data) {
       const byId = new Map();
-      [...(data?.roomMemes || []), ...localHostMemes, ...STARTER_MEMES].forEach(m => {
-        if (m && m.id && !byId.has(m.id)) byId.set(m.id, m);
+      STARTER_MEMES.forEach(m => byId.set(m.id, m));
+      localHostMemes.forEach(m => byId.set(m.id, m));
+      (data?.roomMemeMeta || []).forEach(meta => {
+        const cached = mediaCache.get(meta.id);
+        byId.set(meta.id, cached || { id: meta.id, label: meta.label, emoji: "🖼️" });
       });
       return Array.from(byId.values());
     }
@@ -622,13 +651,23 @@
       selectedHandMeme = null;
       tallyInFlightRound = null;
 
+      const compactHands = {};
+      playerUids.forEach(uid => {
+        compactHands[uid] = (handsByPlayer[uid] || []).map(m => ({
+          id: m.id,
+          label: m.label,
+          emoji: m.emoji || null,
+          imageUrl: (m.imageUrl && m.imageUrl.length < 75000) ? m.imageUrl : null
+        }));
+      });
+
       const payload = {
         round: nextRound,
         phase: "picking",
         prompt: next.text,
         usedPrompts,
-        roundMemes: chosenMemes.slice(0, 24),
-        handsByPlayer,
+        roundMemes: [],
+        handsByPlayer: compactHands,
         submissions: {},
         votes: {},
         roundWinnerUid: null,
@@ -745,19 +784,64 @@
       });
     }
 
+    const mediaCache = new Map(); // memeId -> { id, label, emoji, imageUrl }
+
+    function openMediaDB() {
+      return new Promise((resolve) => {
+        if (!("indexedDB" in window)) return resolve(null);
+        const req = indexedDB.open("FamilyMemeMediaDB", 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains("memes")) {
+            db.createObjectStore("memes", { keyPath: "id" });
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => resolve(null);
+      });
+    }
+
+    async function saveMediaLocally(items) {
+      items.forEach(m => mediaCache.set(m.id, m));
+      const idb = await openMediaDB();
+      if (!idb) return;
+      await new Promise((resolve) => {
+        const tx = idb.transaction("memes", "readwrite");
+        const store = tx.objectStore("memes");
+        items.forEach(m => store.put(m));
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+      });
+    }
+
+    async function loadMediaLocally(ids) {
+      const missing = ids.filter(id => !mediaCache.has(id));
+      if (!missing.length) return;
+      const idb = await openMediaDB();
+      if (!idb) return;
+      await new Promise((resolve) => {
+        const tx = idb.transaction("memes", "readonly");
+        const store = tx.objectStore("memes");
+        let done = 0;
+        missing.forEach(id => {
+          const req = store.get(id);
+          req.onsuccess = () => {
+            if (req.result) mediaCache.set(id, req.result);
+            if (++done === missing.length) resolve();
+          };
+          req.onerror = () => {
+            if (++done === missing.length) resolve();
+          };
+        });
+      });
+    }
+
     function fileToDataUrl(file) {
       return new Promise((resolve, reject) => {
-        if (file.type === "image/gif") {
-          const reader = new FileReader();
-          reader.onload = () => resolve(reader.result);
-          reader.onerror = reject;
-          reader.readAsDataURL(file);
-          return;
-        }
         const img = new Image();
         const url = URL.createObjectURL(file);
         img.onload = () => {
-          const maxDim = 280;
+          const maxDim = file.type === "image/gif" ? 240 : 280;
           const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
           const canvas = document.createElement("canvas");
           canvas.width = Math.max(1, Math.round(img.width * scale));
@@ -765,11 +849,30 @@
           const ctx = canvas.getContext("2d");
           ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
           URL.revokeObjectURL(url);
-          resolve(canvas.toDataURL("image/jpeg", 0.52));
+          resolve(canvas.toDataURL("image/jpeg", 0.5));
         };
-        img.onerror = reject;
+        img.onerror = () => {
+          URL.revokeObjectURL(url);
+          reject(new Error("image load failed"));
+        };
         img.src = url;
       });
+    }
+
+    async function syncMediaToFirestore(roomCode, items) {
+      const colRef = collection(db, "artifacts", appId, "public", "data", "rooms", roomCode, "media");
+      const safeItems = items.filter(m => m.imageUrl && m.imageUrl.length < 220000);
+      for (let i = 0; i < safeItems.length; i += 4) {
+        const batch = writeBatch(db);
+        safeItems.slice(i, i + 4).forEach(m => {
+          batch.set(doc(colRef, m.id), {
+            id: m.id,
+            label: m.label,
+            imageUrl: m.imageUrl
+          });
+        });
+        await batch.commit().catch(() => {});
+      }
     }
 
     $("host-prep-upload-input").addEventListener("change", async (e) => {
@@ -783,8 +886,8 @@
         try {
           const dataUrl = await fileToDataUrl(file);
           uploaded.push({
-            id: "u_" + Date.now() + "_" + Math.random().toString(36).slice(2, 8),
-            label: file.name.slice(0, 22),
+            id: "u_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 7),
+            label: file.name.slice(0, 20),
             imageUrl: dataUrl
           });
         } catch (_) {}
@@ -793,16 +896,18 @@
       if (uploaded.length) {
         localHostMemes = [...uploaded, ...localHostMemes];
         uploaded.forEach(m => preparedMemeIds.add(m.id));
+        await saveMediaLocally(uploaded);
 
-        const merged = [...uploaded, ...(latestRoomData.roomMemes || [])];
-        try {
-          await updateDoc(getRoomRef(currentRoomCode), { roomMemes: merged });
-          showToast(`تمت إضافة ${uploaded.length} صورة للغرفة بنجاح.`);
-        } catch (_) {
-          const compactPool = merged.filter(m => (m.imageUrl || "").length < 180000).slice(0, 25);
-          await updateDoc(getRoomRef(currentRoomCode), { roomMemes: compactPool }).catch(() => {});
-          showToast(`تمت إضافة ${uploaded.length} صورة (العدد غير محدود محلياً للمضيف وستتوزع على اللاعبين عند بدء الجولة).`);
-        }
+        // Keep Firestore room doc lightweight (metadata only, NO huge base64 arrays in rooms/{code})
+        const metaList = uploaded.map(m => ({ id: m.id, label: m.label }));
+        const existingMeta = (latestRoomData.roomMemeMeta || []);
+        const mergedMeta = [...metaList, ...existingMeta].slice(0, 120);
+        await updateDoc(getRoomRef(currentRoomCode), { roomMemeMeta: mergedMeta }).catch(() => {});
+
+        // Sync images in small batches to subcollection so player 2 receives them safely
+        syncMediaToFirestore(currentRoomCode, uploaded);
+        showToast(`تمت إضافة ${uploaded.length} صورة بنجاح (بدون إخراجك من الغرفة).`);
+        if (latestRoomData) renderHostPrepPanel(latestRoomData);
       }
       e.target.value = "";
     });
@@ -841,14 +946,17 @@
 
     $("submit-meme-btn").addEventListener("click", async () => {
       if (!currentRoomCode || !currentUser || !selectedHandMeme) return;
-      await updateDoc(getRoomRef(currentRoomCode), {
-        [`submissions.${currentUser.uid}`]: {
-          uid: currentUser.uid,
-          label: selectedHandMeme.label,
-          emoji: selectedHandMeme.emoji || null,
-          imageUrl: selectedHandMeme.imageUrl || null
+      await setDoc(getRoomRef(currentRoomCode), {
+        submissions: {
+          [currentUser.uid]: {
+            uid: currentUser.uid,
+            label: selectedHandMeme.label,
+            emoji: selectedHandMeme.emoji || null,
+            imageUrl: (selectedHandMeme.imageUrl && selectedHandMeme.imageUrl.length < 75000) ? selectedHandMeme.imageUrl : null,
+            memeId: selectedHandMeme.id
+          }
         }
-      });
+      }, { merge: true });
       showToast("تم إرسال بطاقتك بنجاح!");
     });
 
@@ -959,9 +1067,13 @@
         const count = Object.keys(submissions).length;
         const total = playerUids.length;
         $("submission-status").textContent = `أرسل ${count} من ${total} لاعبين`;
-        const myHand = (data.handsByPlayer && data.handsByPlayer[currentUser?.uid]) || [];
-        const fallbackHand = (data.roundMemes && data.roundMemes.length) ? data.roundMemes : STARTER_MEMES;
-        renderHand(myHand.length ? myHand : fallbackHand);
+        const rawHand = (data.handsByPlayer && data.handsByPlayer[currentUser?.uid]) || [];
+        const hydratedHand = rawHand.map(m => {
+          const cached = mediaCache.get(m.id);
+          return cached ? { ...m, imageUrl: m.imageUrl || cached.imageUrl } : m;
+        });
+        const fallbackHand = STARTER_MEMES;
+        renderHand(hydratedHand.length ? hydratedHand : fallbackHand);
 
         if (isHost && total > 0 && count >= total) {
           moveToVoting(data);
@@ -991,9 +1103,17 @@
           btn.className = `w-full py-2.5 rounded-xl font-black text-sm transition ${isOwn ? "bg-slate-800 text-slate-500 cursor-not-allowed" : isVoted ? "bg-emerald-500 text-slate-950" : "bg-amber-500 hover:bg-amber-400 text-slate-950"}`;
           btn.textContent = isOwn ? "بطاقتك (لا يمكن التصويت لها)" : isVoted ? "تم التصويت ✓" : "صوّت لهذه البطاقة";
           btn.addEventListener("click", async () => {
-            await updateDoc(getRoomRef(currentRoomCode), {
-              [`votes.${currentUser.uid}`]: uid
-            });
+            if (!currentRoomCode || !currentUser || isOwn) return;
+            btn.disabled = true;
+            try {
+              await setDoc(getRoomRef(currentRoomCode), {
+                votes: { [currentUser.uid]: uid }
+              }, { merge: true });
+              showToast("تم تسجيل صوتك ✓");
+            } catch (err) {
+              btn.disabled = false;
+              showToast("تعذر تسجيل الصوت، حاول مرة أخرى.");
+            }
           });
 
           card.appendChild(btn);

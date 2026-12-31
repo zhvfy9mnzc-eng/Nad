@@ -1,0 +1,800 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ميمز العائلة | Family Meme Game</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <style>
+    :root {
+      --bg-primary: #1e1b4b;
+      --bg-secondary: #312e81;
+      --accent-gold: #f59e0b;
+      --accent-purple: #8b5cf6;
+    }
+    body {
+      font-family: 'Cairo', 'Tajawal', sans-serif;
+      background: radial-gradient(circle at top, var(--bg-secondary), var(--bg-primary) 70%);
+      color: #f8fafc;
+      min-height: 100vh;
+    }
+    .glass {
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+    .meme-card-selected {
+      border-color: #f59e0b !important;
+      box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.45);
+    }
+  </style>
+</head>
+<body class="p-3 sm:p-6">
+  <div class="max-w-5xl mx-auto space-y-5">
+    <!-- Top Header -->
+    <header class="glass rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h1 class="text-2xl sm:text-3xl font-black text-amber-400">ميمز العائلة</h1>
+        <p class="text-xs sm:text-sm text-slate-300">غرف مباشرة • مؤقت 60 ثانية • تصويت مجهول • فوز من 10 نقاط</p>
+      </div>
+      <div class="flex items-center gap-2 flex-wrap">
+        <button id="sound-toggle-btn" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 border border-slate-600 transition">
+          🔊 الصوت: شغال
+        </button>
+        <span id="conn-badge" class="px-3 py-1.5 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-400/40">
+          جاري الاتصال باللعبة...
+        </span>
+      </div>
+    </header>
+
+    <!-- Toast / Status Banner -->
+    <div id="toast-bar" class="hidden glass rounded-xl px-4 py-2.5 text-sm font-bold text-amber-300 border border-amber-400/40"></div>
+
+    <!-- Main Container -->
+    <main id="app" class="glass rounded-2xl p-4 sm:p-6 space-y-6">
+      <!-- Loading -->
+      <div id="loading-screen" class="text-center py-12 space-y-3">
+        <div class="w-11 h-11 border-4 border-amber-400 border-t-transparent rounded-full animate-spin mx-auto"></div>
+        <p class="text-slate-200 font-bold text-lg">جاري الاتصال باللعبة...</p>
+        <p id="auth-status" class="text-xs text-slate-400"></p>
+      </div>
+
+      <!-- Lobby -->
+      <section id="lobby-screen" class="hidden space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-xl font-black text-white">دخول أو إنشاء غرفة</h2>
+          <span id="auth-uid-label" class="text-xs text-slate-400 font-mono"></span>
+        </div>
+
+        <div class="grid sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs text-slate-300 mb-1">اسمك في اللعبة</label>
+            <input id="player-name" type="text" maxlength="24" placeholder="مثال: نورة" class="w-full rounded-xl bg-slate-900/85 border border-slate-700 px-4 py-3 text-white focus:outline-none focus:border-amber-400" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-300 mb-1">رمز الغرفة</label>
+            <input id="room-code" type="text" maxlength="10" placeholder="مثال: NAD1" class="w-full rounded-xl bg-slate-900/85 border border-slate-700 px-4 py-3 text-white uppercase focus:outline-none focus:border-amber-400" />
+          </div>
+        </div>
+
+        <div class="flex flex-wrap gap-3">
+          <button id="create-room-btn" class="px-6 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black transition">
+            إنشاء غرفة جديدة
+          </button>
+          <button id="join-room-btn" class="px-6 py-3 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-bold transition">
+            دخول غرفة موجودة
+          </button>
+        </div>
+
+        <div class="rounded-xl bg-slate-900/60 border border-slate-800 p-4 space-y-2">
+          <div class="text-xs font-bold text-amber-400">معاينة من قائمة الـ 90 بطاقة</div>
+          <p id="prompt-preview" class="text-sm text-slate-200"></p>
+        </div>
+      </section>
+
+      <!-- Game Room -->
+      <section id="room-screen" class="hidden space-y-6">
+        <!-- Room Bar -->
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-800">
+          <div class="flex items-center gap-3 flex-wrap">
+            <span class="px-3 py-1 rounded-lg bg-amber-500/20 text-amber-300 font-black text-sm border border-amber-400/40">
+              الغرفة: <span id="room-code-display"></span>
+            </span>
+            <span class="px-3 py-1 rounded-lg bg-slate-800 text-slate-200 font-bold text-sm">
+              الجولة: <span id="round-display">1</span>
+            </span>
+            <span id="phase-badge" class="px-3 py-1 rounded-lg bg-violet-600/30 text-violet-200 font-bold text-sm border border-violet-400/40">
+              في الانتظار
+            </span>
+          </div>
+
+          <div class="flex items-center gap-2 flex-wrap">
+            <span id="timer-display" class="px-4 py-1.5 rounded-xl bg-rose-500/20 text-rose-200 font-black text-base border border-rose-400/40">
+              ⏱ 60s
+            </span>
+            <button id="leave-room-btn" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-rose-600/80 text-xs font-bold transition">
+              خروج
+            </button>
+          </div>
+        </div>
+
+        <!-- Scoreboard -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold text-slate-300">اللاعبون والنتائج (الهدف: <span id="target-score-display">10</span>)</h3>
+            <div id="host-controls" class="hidden flex items-center gap-2 flex-wrap">
+              <button id="start-round-btn" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs transition">
+                بدء الجولة / جولة جديدة
+              </button>
+              <button id="force-vote-btn" class="px-3 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-400/40 font-bold text-xs transition">
+                انتقال للتصويت الآن
+              </button>
+              <button id="finish-round-btn" class="px-3 py-2 rounded-xl bg-violet-600/30 hover:bg-violet-600/50 text-violet-200 border border-violet-400/40 font-bold text-xs transition">
+                إعلان الفائز
+              </button>
+            </div>
+          </div>
+          <div id="players-list" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5"></div>
+        </div>
+
+        <!-- Current Prompt Card -->
+        <div class="rounded-2xl bg-gradient-to-l from-amber-500/20 via-violet-600/20 to-slate-900/80 border border-amber-400/40 p-5 text-center space-y-1">
+          <div class="text-xs font-bold text-amber-300">بطاقة الموقف الحالية</div>
+          <p id="current-prompt-text" class="text-lg sm:text-2xl font-black text-white">
+            بانتظار المضيف لبدء الجولة الأولى...
+          </p>
+        </div>
+
+        <!-- Phase 1: Picking / Uploading Memes -->
+        <div id="picking-panel" class="hidden space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-base font-black text-white">اختر أو ارفع ميمزك لهذه الجولة</h3>
+            <span id="submission-status" class="text-xs text-slate-300"></span>
+          </div>
+
+          <!-- Upload Custom Images / GIFs -->
+          <div class="rounded-xl bg-slate-900/70 border border-dashed border-slate-600 p-4 flex flex-wrap items-center justify-between gap-3">
+            <div class="space-y-0.5">
+              <p class="text-sm font-bold text-amber-300">رفع صور أو GIF من جهازك</p>
+              <p class="text-xs text-slate-400">يتم ضغط الصور تلقائياً لتناسب قاعدة البيانات بسرعة</p>
+            </div>
+            <label class="cursor-pointer px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold border border-slate-600 transition">
+              اختيار ملفات
+              <input id="meme-upload-input" type="file" accept="image/*,.gif" multiple class="hidden" />
+            </label>
+          </div>
+
+          <!-- Hand Cards Grid -->
+          <div id="hand-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3"></div>
+
+          <div class="flex items-center justify-end gap-3">
+            <button id="submit-meme-btn" disabled class="px-6 py-3 rounded-xl bg-amber-500 disabled:opacity-40 hover:bg-amber-400 text-slate-950 font-black transition">
+              إرسال البطاقة المختارة
+            </button>
+          </div>
+        </div>
+
+        <!-- Phase 2: Anonymous Voting -->
+        <div id="voting-panel" class="hidden space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-base font-black text-white">التصويت المجهول (لا يمكنك التصويت لبطاقتك)</h3>
+            <span id="vote-status" class="text-xs text-amber-300 font-bold"></span>
+          </div>
+          <div id="submissions-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4"></div>
+        </div>
+
+        <!-- Phase 3: Round Results / Winner -->
+        <div id="results-panel" class="hidden space-y-4">
+          <div class="rounded-2xl bg-emerald-500/15 border border-emerald-400/40 p-5 text-center space-y-2">
+            <div class="text-xs font-bold text-emerald-300">نتيجة الجولة</div>
+            <h3 id="winner-announcement" class="text-xl sm:text-2xl font-black text-white"></h3>
+          </div>
+          <div id="results-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, getDoc, setDoc, updateDoc, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // ============================
+    // 1. Prompts List (90 Exact Prompts)
+    // ============================
+    const PROMPTS_LIST = [
+      "يوم أمي تقول: تعالوا أبيكم بموضوع.",
+      "لما أحد يقول قدام العائلة: عندي سالفة بس لا تعلمون أحد.",
+      "يوم تجلس مع أهلك وتكتشف إنك أنت موضوع النقاش.",
+      "لما أبوك يسألك وين رايح وأنت للحين ما قررت.",
+      "يوم أحد يفتح الثلاجة للمرة العاشرة بنفس الساعة.",
+      "لما أمك تناديك باسم كل إخوانك قبل ما توصل لاسمك.",
+      "يوم تقول ما أبي شيء من المطعم، وبعدين تاكل من طلبات الكل.",
+      "لما أحد من العائلة يطلع صورك القديمة قدام الضيوف.",
+      "يوم تسمع صوت المكنسة وتعرف إن وقت الراحة انتهى.",
+      "لما أمك تقول الضيوف بالطريق والبيت مقلوب.",
+      "لما تسلّم على شخص ويطلع مو هو اللي تعرفه.",
+      "يوم تضحك على سالفة وبعدين تكتشف إنها مو مضحكة.",
+      "لما ترسل رسالة للشخص الغلط.",
+      "يوم تلوّح لشخص ويطلع يلوّح للي وراك.",
+      "لما تقول مع السلامة وتكتشف إنكم رايحين بنفس الاتجاه.",
+      "يوم أحد يمسكك وأنت تسوي شيء غريب لحالك.",
+      "لما تنسى اسم شخص وأنت تسولف معه.",
+      "يوم تقول نكتة وما يضحك إلا أنت.",
+      "لما تفتح الكاميرا الأمامية بالغلط.",
+      "لما تتعثر قدام الناس وتسوي نفسك كنت ترقص.",
+      "لما تقولون بنطلع الساعة 8 والكل للحين بالبيت الساعة 10.",
+      "الصديق اللي يقول خمس دقايق وهو للحين ما تجهز.",
+      "لما واحد من الشلة يختفي فجأة بدون تفسير.",
+      "يوم تتفقون على مطعم وكل واحد يبي مكان.",
+      "لما صديقك يقول عندي سالفة طويلة.",
+      "الشخص اللي يصور الأكل أكثر مما ياكله.",
+      "لما تطلعون بدون خطة وتنتهي الطلعة بكارثة.",
+      "يوم تقول لصديقك سر ويقول: أدري.",
+      "لما واحد يقول خلونا نقسم الحساب بالتساوي.",
+      "الصديق اللي يضحك بوقت المفروض ما تضحكون فيه.",
+      "لما أحد يرد عليك بكلمة «أوكي».",
+      "يوم تنتهي آخر حبة من أكلك المفضل.",
+      "لما أحد يقول لك عندي لك ملاحظة.",
+      "يوم تكتشف إنك كنت الغلطان طول الوقت.",
+      "لما أحد يسحب عليك وأنت مجهز سالفة من ثلاث ساعات.",
+      "لما تكون مبسوط وفجأة تتذكر موقف محرج من 2017.",
+      "يوم تسمع كلمة «بعدين نتفاهم».",
+      "لما أحد يغيّر نبرة صوته معك.",
+      "لما تنام زعلان وتصحى زعلان أكثر.",
+      "لما تحاول تكون طبيعي بس داخلك مسلسل تركي.",
+      "لما تقوم من النوم وتكتشف إن اليوم إجازة.",
+      "يوم تفتح الجوال عشان شيء وتنسى وش هو.",
+      "لما تقول بنام بدري وتلقى نفسك الساعة 4 الفجر.",
+      "لما يخلص الشاحن وأنت بأكثر لحظة تحتاج فيها الجوال.",
+      "يوم تدخل المطبخ وتنسى ليش جيت.",
+      "لما تطلب شيء أونلاين وتراقب الشحنة كل عشر دقايق.",
+      "لما ترتب غرفتك وتلقى أشياء ما شفتها من سنين.",
+      "يوم تكتشف إنك صرفت فلوسك كلها وما تدري وين راحت.",
+      "لما تسمع المنبه وتقرر إن الحياة ما تستاهل.",
+      "لما تخلص شغلك وتكتشف إن فيه شغل ثاني.",
+      "الشخص اللي يعرف كل أخبار العائلة قبل أصحاب الأخبار.",
+      "اللي يسأل أسئلة وما يعجبه أي جواب.",
+      "اللي دايم يقول أنا مالي دخل وهو أكثر واحد متدخل.",
+      "اللي يضحك قبل ما يكمل السالفة.",
+      "اللي يحوّل أي نقاش إلى محاضرة.",
+      "اللي إذا زعل لازم الكل يعرف إنه زعلان.",
+      "اللي يقول ما أبي أكل وبعدين ياكل نص السفرة.",
+      "اللي دايم عنده حل لكل مشكلة إلا مشاكله.",
+      "اللي يختفي وقت التنظيف ويظهر وقت الأكل.",
+      "اللي يصحح لك المعلومة حتى لو ما طلبت منه.",
+      "لما النت يفصل وأنت بنص شيء مهم.",
+      "لما أحد يوقف قدامك بالطابور ويقول بس سؤال.",
+      "يوم تنتظر شخص يرد عليك وهو أونلاين.",
+      "لما أحد يشغّل مقطع بصوت عالي بمكان هادي.",
+      "لما تشرح سالفة من البداية ويقول لك: اختصر.",
+      "يوم تكون جوعان والمطعم يقول الطلب بيتأخر.",
+      "لما أحد يطلب منك خدمة وأنت توك جالس.",
+      "لما تكتشف إنك نسيت شيء مهم بعد ما طلعت.",
+      "لما أحد يقول لك لا تعصب وأنت أصلًا مو معصب.",
+      "لما تحاول تقنع أحد بشيء واضح وهو مصرّ يعاند.",
+      "لما تتخيل سيناريو كامل وتزعل من شيء ما صار.",
+      "يوم تتكلم مع نفسك وتكتشف إن فيه أحد يسمعك.",
+      "لما تسوي نفسك فاهم وأنت ضايع تمامًا.",
+      "لما تحاول تطلع بصورة كيوت وتطلع كأنك مصدوم.",
+      "يوم تدخل نقاش وأنت ما تعرف وش الموضوع.",
+      "لما تشوف أحد تعرفه بمكان عام وتحاول تتفادى التواصل البصري.",
+      "لما تكتشف إنك كنت تكلم نفسك بصوت عالي.",
+      "يوم تسوي خطة عبقرية وتخرب من أول خطوة.",
+      "لما تحاول تكتم الضحكة بمكان ممنوع فيه الضحك.",
+      "لما أحد يعطيك هدية وتضطر تمثل إنك تحبها.",
+      "لما تفوز بنقاش وتجلس تعيده براسك طول اليوم.",
+      "يوم أحد يشكك بقدراتك وتقرر تثبت له العكس.",
+      "لما تسوي شيء صح من أول مرة وتحس إنك عبقري.",
+      "لما تدخل مكان وأنت واثق من نفسك ثم تنسى ليش جيت.",
+      "لما أحد يمدحك وتحاول تتصرف بتواضع.",
+      "يوم تكتشف إنك كنت صح من البداية.",
+      "لما تسوي نفسك مشغول عشان ما أحد يطلب منك شيء.",
+      "لما تنجح بخطة محد كان متوقعها.",
+      "لما أحد يتحداك بشيء وأنت كنت أصلًا ما تبي تسويه.",
+      "لما تحس إنك الشخصية الرئيسية في المكان."
+    ];
+
+    const STARTER_MEMES = [
+      { id: "m1", label: "صدمة العائلة", emoji: "😳" },
+      { id: "m2", label: "ضحكة مكتومة", emoji: "😂" },
+      { id: "m3", label: "أعصاب باردة", emoji: "🫠" },
+      { id: "m4", label: "مالي دخل", emoji: "👀" },
+      { id: "m5", label: "دراما تركية", emoji: "🎭" },
+      { id: "m6", label: "سحبة محترفة", emoji: "🫡" }
+    ];
+
+    const TARGET_SCORE = 10;
+    const PICK_TIME_SECONDS = 60;
+
+    // ============================
+    // 2. Firebase Initialization
+    // ============================
+    const appId = 'family-meme-game';
+    const firebaseConfig = {
+      apiKey: "AIzaSyDaP64KVB639_CSAwr8AS0MaFCYhWFItzQ",
+      authDomain: "meme-game-521b2.firebaseapp.com",
+      databaseURL: "https://meme-game-521b2-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "meme-game-521b2",
+      storageBucket: "meme-game-521b2.firebasestorage.app",
+      messagingSenderId: "233069945226",
+      appId: "1:233069945226:web:8d0ccdc0bc7ebb5c7ee873",
+      measurementId: "G-JRT27EELZ6"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    let currentUser = null;
+    let currentRoomCode = null;
+    let unsubscribeRoom = null;
+    let timerInterval = null;
+    let lastPhase = null;
+    let lastRound = 0;
+    let selectedHandMeme = null;
+    let customMemes = [];
+    let soundEnabled = true;
+
+    const $ = (id) => document.getElementById(id);
+
+    function showToast(msg) {
+      const bar = $("toast-bar");
+      bar.textContent = msg;
+      bar.classList.remove("hidden");
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => bar.classList.add("hidden"), 3500);
+    }
+
+    function playAlertBeep(freq = 880, duration = 0.25) {
+      if (!soundEnabled) return;
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "triangle";
+        osc.frequency.value = freq;
+        gain.gain.value = 0.12;
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + duration);
+      } catch (_) {}
+    }
+
+    $("sound-toggle-btn").addEventListener("click", () => {
+      soundEnabled = !soundEnabled;
+      $("sound-toggle-btn").textContent = soundEnabled ? "🔊 الصوت: شغال" : "🔇 الصوت: مطفأ";
+    });
+
+    function showLobby(uid) {
+      $("loading-screen").classList.add("hidden");
+      $("room-screen").classList.add("hidden");
+      $("lobby-screen").classList.remove("hidden");
+      $("conn-badge").textContent = "متصل";
+      $("conn-badge").className = "px-3 py-1.5 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/40";
+      $("auth-uid-label").textContent = `UID: ${uid.slice(0, 8)}...`;
+      const randomPrompt = PROMPTS_LIST[Math.floor(Math.random() * PROMPTS_LIST.length)];
+      $("prompt-preview").textContent = `"${randomPrompt}"`;
+    }
+
+    onAuthStateChanged(auth, (user) => {
+      if (user) {
+        currentUser = user;
+        if (!currentRoomCode) showLobby(user.uid);
+      }
+    });
+
+    signInAnonymously(auth).catch((err) => {
+      console.error("Anonymous sign-in error:", err);
+      $("auth-status").textContent = "تعذر الاتصال بـ Firebase.";
+    });
+
+    function getRoomRef(code) {
+      return doc(db, "artifacts", appId, "public", "data", "rooms", code);
+    }
+
+    function attachRoomListener(code) {
+      if (unsubscribeRoom) unsubscribeRoom();
+      currentRoomCode = code;
+      $("lobby-screen").classList.add("hidden");
+      $("room-screen").classList.remove("hidden");
+      $("room-code-display").textContent = code;
+
+      unsubscribeRoom = onSnapshot(getRoomRef(code), (snap) => {
+        if (!snap.exists()) {
+          showToast("تم إغلاق الغرفة.");
+          leaveRoom();
+          return;
+        }
+        renderRoom(snap.data());
+      });
+    }
+
+    function leaveRoom() {
+      if (unsubscribeRoom) unsubscribeRoom();
+      unsubscribeRoom = null;
+      currentRoomCode = null;
+      clearInterval(timerInterval);
+      if (currentUser) showLobby(currentUser.uid);
+    }
+
+    $("leave-room-btn").addEventListener("click", leaveRoom);
+
+    $("create-room-btn").addEventListener("click", async () => {
+      if (!currentUser) return;
+      const name = ($("player-name").value || "لاعب").trim();
+      const code = ($("room-code").value || "NAD1").trim().toUpperCase();
+      const roomRef = getRoomRef(code);
+
+      await setDoc(roomRef, {
+        code,
+        hostUid: currentUser.uid,
+        players: { [currentUser.uid]: { name, score: 0 } },
+        targetScore: TARGET_SCORE,
+        pickTimeSeconds: PICK_TIME_SECONDS,
+        round: 0,
+        phase: "lobby",
+        prompt: "",
+        usedPrompts: [],
+        submissions: {},
+        votes: {},
+        roundWinnerUid: null,
+        phaseEndsAt: null,
+        createdAt: serverTimestamp()
+      }, { merge: true });
+
+      showToast(`تم إنشاء الغرفة ${code}`);
+      attachRoomListener(code);
+    });
+
+    $("join-room-btn").addEventListener("click", async () => {
+      if (!currentUser) return;
+      const name = ($("player-name").value || "لاعب").trim();
+      const code = ($("room-code").value || "NAD1").trim().toUpperCase();
+      const roomRef = getRoomRef(code);
+      const snap = await getDoc(roomRef);
+
+      if (!snap.exists()) {
+        showToast("الغرفة غير موجودة، أنشئها أولاً.");
+        return;
+      }
+
+      const existing = snap.data().players?.[currentUser.uid];
+      await updateDoc(roomRef, {
+        [`players.${currentUser.uid}`]: { name, score: existing?.score ?? 0 }
+      });
+
+      showToast(`تم دخول الغرفة ${code}`);
+      attachRoomListener(code);
+    });
+
+    function pickNextPrompt(usedPrompts = []) {
+      const available = PROMPTS_LIST.map((text, idx) => ({ text, idx })).filter(p => !usedPrompts.includes(p.idx));
+      const pool = available.length ? available : PROMPTS_LIST.map((text, idx) => ({ text, idx }));
+      return pool[Math.floor(Math.random() * pool.length)];
+    }
+
+    $("start-round-btn").addEventListener("click", async () => {
+      if (!currentRoomCode || !currentUser) return;
+      const snap = await getDoc(getRoomRef(currentRoomCode));
+      if (!snap.exists()) return;
+      const data = snap.data();
+      if (data.hostUid !== currentUser.uid) return;
+
+      const next = pickNextPrompt(data.usedPrompts || []);
+      const usedPrompts = (data.usedPrompts || []).length >= PROMPTS_LIST.length ? [next.idx] : [...(data.usedPrompts || []), next.idx];
+      const nextRound = (data.round || 0) + 1;
+      const endsAt = Date.now() + (data.pickTimeSeconds || PICK_TIME_SECONDS) * 1000;
+
+      selectedHandMeme = null;
+      await updateDoc(getRoomRef(currentRoomCode), {
+        round: nextRound,
+        phase: "picking",
+        prompt: next.text,
+        usedPrompts,
+        submissions: {},
+        votes: {},
+        roundWinnerUid: null,
+        phaseEndsAt: endsAt
+      });
+    });
+
+    $("force-vote-btn").addEventListener("click", async () => {
+      if (!currentRoomCode || !currentUser) return;
+      await updateDoc(getRoomRef(currentRoomCode), {
+        phase: "voting",
+        phaseEndsAt: Date.now() + 45 * 1000
+      });
+    });
+
+    async function tallyVotesAndFinish(data) {
+      const submissions = data.submissions || {};
+      const votes = data.votes || {};
+      const players = { ...(data.players || {}) };
+
+      const tally = {};
+      Object.keys(submissions).forEach(uid => { tally[uid] = 0; });
+
+      Object.entries(votes).forEach(([voterUid, targetUid]) => {
+        if (voterUid !== targetUid && tally[targetUid] !== undefined) {
+          tally[targetUid] += 1;
+        }
+      });
+
+      let winnerUid = null;
+      let maxVotes = -1;
+      Object.entries(tally).forEach(([uid, count]) => {
+        if (count > maxVotes) {
+          maxVotes = count;
+          winnerUid = uid;
+        }
+      });
+
+      if (winnerUid && players[winnerUid]) {
+        players[winnerUid] = {
+          ...players[winnerUid],
+          score: (players[winnerUid].score || 0) + 1
+        };
+      }
+
+      await updateDoc(getRoomRef(currentRoomCode), {
+        phase: "results",
+        players,
+        roundWinnerUid: winnerUid,
+        phaseEndsAt: null
+      });
+    }
+
+    $("finish-round-btn").addEventListener("click", async () => {
+      if (!currentRoomCode || !currentUser) return;
+      const snap = await getDoc(getRoomRef(currentRoomCode));
+      if (!snap.exists()) return;
+      const data = snap.data();
+      if (data.hostUid !== currentUser.uid) return;
+      await tallyVotesAndFinish(data);
+    });
+
+    // Image compression helper for custom memes/GIFs
+    function fileToDataUrl(file) {
+      return new Promise((resolve, reject) => {
+        if (file.type === "image/gif") {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+          return;
+        }
+        const img = new Image();
+        const url = URL.createObjectURL(file);
+        img.onload = () => {
+          const maxDim = 420;
+          const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.max(1, Math.round(img.width * scale));
+          canvas.height = Math.max(1, Math.round(img.height * scale));
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          URL.revokeObjectURL(url);
+          resolve(canvas.toDataURL("image/jpeg", 0.72));
+        };
+        img.onerror = reject;
+        img.src = url;
+      });
+    }
+
+    $("meme-upload-input").addEventListener("change", async (e) => {
+      const files = Array.from(e.target.files || []);
+      if (!files.length) return;
+      for (const file of files.slice(0, 6)) {
+        try {
+          const dataUrl = await fileToDataUrl(file);
+          customMemes.unshift({
+            id: "u_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+            label: file.name.slice(0, 18),
+            imageUrl: dataUrl
+          });
+        } catch (_) {}
+      }
+      renderHand();
+      showToast("تمت إضافة صورك إلى يد البطاقات.");
+    });
+
+    function renderHand() {
+      const allMemes = [...customMemes, ...STARTER_MEMES];
+      const grid = $("hand-grid");
+      grid.innerHTML = "";
+
+      allMemes.forEach((meme) => {
+        const isSelected = selectedHandMeme?.id === meme.id;
+        const card = document.createElement("button");
+        card.type = "button";
+        card.className = `rounded-xl bg-slate-900/85 border-2 p-3 text-center transition flex flex-col items-center justify-between gap-2 ${isSelected ? "meme-card-selected border-amber-400" : "border-slate-700 hover:border-slate-500"}`;
+
+        if (meme.imageUrl) {
+          card.innerHTML = `
+            <img src="${meme.imageUrl}" alt="${meme.label}" class="w-full h-28 object-cover rounded-lg" />
+            <span class="text-xs font-bold text-slate-200 truncate w-full">${meme.label}</span>
+          `;
+        } else {
+          card.innerHTML = `
+            <div class="text-4xl py-3">${meme.emoji}</div>
+            <span class="text-xs font-bold text-slate-200">${meme.label}</span>
+          `;
+        }
+
+        card.addEventListener("click", () => {
+          selectedHandMeme = meme;
+          $("submit-meme-btn").disabled = false;
+          renderHand();
+        });
+        grid.appendChild(card);
+      });
+    }
+
+    $("submit-meme-btn").addEventListener("click", async () => {
+      if (!currentRoomCode || !currentUser || !selectedHandMeme) return;
+      await updateDoc(getRoomRef(currentRoomCode), {
+        [`submissions.${currentUser.uid}`]: {
+          uid: currentUser.uid,
+          label: selectedHandMeme.label,
+          emoji: selectedHandMeme.emoji || null,
+          imageUrl: selectedHandMeme.imageUrl || null
+        }
+      });
+      showToast("تم إرسال بطاقتك بنجاح!");
+    });
+
+    function startTimer(phaseEndsAt, phase) {
+      clearInterval(timerInterval);
+      if (!phaseEndsAt) {
+        $("timer-display").textContent = "⏱ --";
+        return;
+      }
+      let alerted = false;
+      const tick = () => {
+        const left = Math.max(0, Math.ceil((phaseEndsAt - Date.now()) / 1000));
+        $("timer-display").textContent = `⏱ ${left}s`;
+        if (left <= 10 && left > 0 && !alerted) {
+          alerted = true;
+          playAlertBeep(660, 0.25);
+        }
+        if (left <= 0) {
+          clearInterval(timerInterval);
+          if (phase === "picking") {
+            playAlertBeep(440, 0.4);
+          }
+        }
+      };
+      tick();
+      timerInterval = setInterval(tick, 500);
+    }
+
+    function renderRoom(data) {
+      const players = data.players || {};
+      const isHost = data.hostUid === currentUser?.uid;
+      const phase = data.phase || "lobby";
+      const round = data.round || 0;
+
+      if (phase !== lastPhase || round !== lastRound) {
+        lastPhase = phase;
+        lastRound = round;
+        if (phase === "results" && data.roundWinnerUid) {
+          playAlertBeep(1046, 0.35);
+          if (typeof confetti === "function") confetti({ particleCount: 70, spread: 65 });
+        }
+      }
+
+      $("round-display").textContent = round;
+      $("target-score-display").textContent = data.targetScore || TARGET_SCORE;
+      $("current-prompt-text").textContent = data.prompt || "بانتظار المضيف لبدء الجولة الأولى...";
+      $("host-controls").classList.toggle("hidden", !isHost);
+
+      const phaseLabels = {
+        lobby: "في الانتظار",
+        picking: "اختيار البطاقات",
+        voting: "التصويت المجهول",
+        results: "نتيجة الجولة"
+      };
+      $("phase-badge").textContent = phaseLabels[phase] || phase;
+
+      // Scoreboard
+      const playersList = $("players-list");
+      playersList.innerHTML = "";
+      Object.entries(players).forEach(([uid, info]) => {
+        const isWinner = (info.score || 0) >= (data.targetScore || TARGET_SCORE);
+        const div = document.createElement("div");
+        div.className = `rounded-xl p-3 border flex items-center justify-between ${uid === data.hostUid ? "bg-amber-500/10 border-amber-400/40" : "bg-slate-900/75 border-slate-800"}`;
+        div.innerHTML = `
+          <div class="truncate">
+            <div class="text-sm font-bold text-white truncate">${info.name || "لاعب"} ${uid === data.hostUid ? "👑" : ""}</div>
+            <div class="text-[11px] text-slate-400">${uid === currentUser?.uid ? "أنت" : "لاعب"}</div>
+          </div>
+          <span class="px-2.5 py-1 rounded-lg font-black text-sm ${isWinner ? "bg-emerald-500 text-slate-950" : "bg-slate-800 text-amber-300"}">
+            ${info.score || 0}
+          </span>
+        `;
+        playersList.appendChild(div);
+      });
+
+      startTimer(data.phaseEndsAt, phase);
+
+      // Panels
+      $("picking-panel").classList.toggle("hidden", phase !== "picking");
+      $("voting-panel").classList.toggle("hidden", phase !== "voting");
+      $("results-panel").classList.toggle("hidden", phase !== "results");
+
+      const submissions = data.submissions || {};
+      const votes = data.votes || {};
+
+      if (phase === "picking") {
+        const count = Object.keys(submissions).length;
+        const total = Object.keys(players).length;
+        $("submission-status").textContent = `أرسل ${count} من ${total} لاعبين`;
+        renderHand();
+      }
+
+      if (phase === "voting") {
+        const myVote = votes[currentUser?.uid];
+        $("vote-status").textContent = myVote ? "تم تسجيل صوتك ✓" : "اختر أفضل بطاقة للتصويت";
+        const grid = $("submissions-grid");
+        grid.innerHTML = "";
+
+        Object.entries(submissions).forEach(([uid, sub]) => {
+          const isOwn = uid === currentUser?.uid;
+          const isVoted = myVote === uid;
+          const card = document.createElement("div");
+          card.className = `rounded-2xl bg-slate-900/85 border-2 p-4 flex flex-col justify-between gap-3 ${isVoted ? "border-amber-400" : "border-slate-700"}`;
+          card.innerHTML = sub.imageUrl
+            ? `<img src="${sub.imageUrl}" alt="meme" class="w-full h-44 object-cover rounded-xl" />`
+            : `<div class="text-6xl text-center py-6">${sub.emoji || "😂"}</div>`;
+
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.disabled = isOwn;
+          btn.className = `w-full py-2.5 rounded-xl font-black text-sm transition ${isOwn ? "bg-slate-800 text-slate-500 cursor-not-allowed" : isVoted ? "bg-emerald-500 text-slate-950" : "bg-amber-500 hover:bg-amber-400 text-slate-950"}`;
+          btn.textContent = isOwn ? "بطاقتك (لا يمكن التصويت لها)" : isVoted ? "تم التصويت ✓" : "صوّت لهذه البطاقة";
+          btn.addEventListener("click", async () => {
+            await updateDoc(getRoomRef(currentRoomCode), {
+              [`votes.${currentUser.uid}`]: uid
+            });
+          });
+
+          card.appendChild(btn);
+          grid.appendChild(card);
+        });
+      }
+
+      if (phase === "results") {
+        const winnerUid = data.roundWinnerUid;
+        const winnerName = players[winnerUid]?.name || "لا يوجد فائز";
+        const reachTarget = (players[winnerUid]?.score || 0) >= (data.targetScore || TARGET_SCORE);
+        $("winner-announcement").textContent = reachTarget
+          ? `🏆 بطل اللعبة: ${winnerName} وصل إلى ${data.targetScore || TARGET_SCORE} نقاط!`
+          : `🎉 فائز الجولة: ${winnerName}`;
+
+        const grid = $("results-grid");
+        grid.innerHTML = "";
+        Object.entries(submissions).forEach(([uid, sub]) => {
+          const voteCount = Object.entries(votes).filter(([vUid, tUid]) => vUid !== tUid && tUid === uid).length;
+          const card = document.createElement("div");
+          card.className = `rounded-2xl bg-slate-900/85 border-2 p-4 space-y-2 ${uid === winnerUid ? "border-emerald-400" : "border-slate-800"}`;
+          card.innerHTML = `
+            ${sub.imageUrl ? `<img src="${sub.imageUrl}" alt="meme" class="w-full h-40 object-cover rounded-xl" />` : `<div class="text-5xl text-center py-4">${sub.emoji || "😂"}</div>`}
+            <div class="flex items-center justify-between text-sm font-bold">
+              <span class="text-white">${players[uid]?.name || "لاعب"}</span>
+              <span class="text-amber-300">${voteCount} أصوات</span>
+            </div>
+          `;
+          grid.appendChild(card);
+        });
+      }
+    }
+  </script>
+</body>
+</html>

@@ -166,7 +166,7 @@
         <!-- Phase 1: Picking / Uploading Memes -->
         <div id="picking-panel" class="hidden space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <h3 class="text-base font-black text-white">اختر أو ارفع ميمزك لهذه الجولة</h3>
+            <h3 class="text-base font-black text-white">بطاقاتك الموزعة لهذه الجولة (اختر واحدة)</h3>
             <span id="submission-status" class="text-xs text-slate-300"></span>
           </div>
 
@@ -537,9 +537,14 @@
     }
 
     let preparedMemeIds = new Set();
+    let localHostMemes = [];
 
     function getAllAvailableMemes(data) {
-      return [...(data?.roomMemes || []), ...STARTER_MEMES];
+      const byId = new Map();
+      [...(data?.roomMemes || []), ...localHostMemes, ...STARTER_MEMES].forEach(m => {
+        if (m && m.id && !byId.has(m.id)) byId.set(m.id, m);
+      });
+      return Array.from(byId.values());
     }
 
     function renderHostPrepPanel(data) {
@@ -578,11 +583,36 @@
       });
     }
 
+    function shuffleArray(arr) {
+      const copy = [...arr];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    }
+
+    function dealMemesToPlayers(memes, playerUids) {
+      const shuffled = shuffleArray(memes);
+      const hands = {};
+      playerUids.forEach(uid => { hands[uid] = []; });
+      if (!playerUids.length) return hands;
+
+      shuffled.forEach((meme, idx) => {
+        const uid = playerUids[idx % playerUids.length];
+        hands[uid].push(meme);
+      });
+      return hands;
+    }
+
     async function startNewRound(data) {
       if (!currentRoomCode || !currentUser || data.hostUid !== currentUser.uid) return;
       const allMemes = getAllAvailableMemes(data);
       let chosenMemes = allMemes.filter(m => preparedMemeIds.has(m.id));
       if (!chosenMemes.length) chosenMemes = STARTER_MEMES.slice(0, 4);
+
+      const playerUids = Object.keys(data.players || {});
+      const handsByPlayer = dealMemesToPlayers(chosenMemes, playerUids);
 
       const next = pickNextPrompt(data.usedPrompts || []);
       const usedPrompts = (data.usedPrompts || []).length >= PROMPTS_LIST.length ? [next.idx] : [...(data.usedPrompts || []), next.idx];
@@ -591,17 +621,34 @@
 
       selectedHandMeme = null;
       tallyInFlightRound = null;
-      await updateDoc(getRoomRef(currentRoomCode), {
+
+      const payload = {
         round: nextRound,
         phase: "picking",
         prompt: next.text,
         usedPrompts,
-        roundMemes: chosenMemes,
+        roundMemes: chosenMemes.slice(0, 24),
+        handsByPlayer,
         submissions: {},
         votes: {},
         roundWinnerUid: null,
         phaseEndsAt: endsAt
-      });
+      };
+
+      try {
+        await updateDoc(getRoomRef(currentRoomCode), payload);
+      } catch (_) {
+        const lightweightHands = {};
+        playerUids.forEach(uid => {
+          lightweightHands[uid] = (handsByPlayer[uid] || []).slice(0, 6);
+        });
+        await updateDoc(getRoomRef(currentRoomCode), {
+          ...payload,
+          roundMemes: chosenMemes.slice(0, 12),
+          handsByPlayer: lightweightHands
+        });
+        showToast("تنبيه: تم تقليص بعض الصور المرسلة في الجولة بسبب حد حجم مستند Firestore (1MB).");
+      }
     }
 
     $("start-round-btn").addEventListener("click", async () => {
@@ -710,7 +757,7 @@
         const img = new Image();
         const url = URL.createObjectURL(file);
         img.onload = () => {
-          const maxDim = 360;
+          const maxDim = 280;
           const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
           const canvas = document.createElement("canvas");
           canvas.width = Math.max(1, Math.round(img.width * scale));
@@ -718,7 +765,7 @@
           const ctx = canvas.getContext("2d");
           ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
           URL.revokeObjectURL(url);
-          resolve(canvas.toDataURL("image/jpeg", 0.65));
+          resolve(canvas.toDataURL("image/jpeg", 0.52));
         };
         img.onerror = reject;
         img.src = url;
@@ -731,22 +778,31 @@
       if (!files.length) return;
 
       const uploaded = [];
-      for (const file of files.slice(0, 6)) {
+      showToast(`جاري تجهيز ${files.length} صورة/GIF...`);
+      for (const file of files) {
         try {
           const dataUrl = await fileToDataUrl(file);
           uploaded.push({
-            id: "u_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
-            label: file.name.slice(0, 18),
+            id: "u_" + Date.now() + "_" + Math.random().toString(36).slice(2, 8),
+            label: file.name.slice(0, 22),
             imageUrl: dataUrl
           });
         } catch (_) {}
       }
 
       if (uploaded.length) {
-        const merged = [...uploaded, ...(latestRoomData.roomMemes || [])].slice(0, 12);
+        localHostMemes = [...uploaded, ...localHostMemes];
         uploaded.forEach(m => preparedMemeIds.add(m.id));
-        await updateDoc(getRoomRef(currentRoomCode), { roomMemes: merged });
-        showToast("تم رفع الصور للغرفة بنجاح.");
+
+        const merged = [...uploaded, ...(latestRoomData.roomMemes || [])];
+        try {
+          await updateDoc(getRoomRef(currentRoomCode), { roomMemes: merged });
+          showToast(`تمت إضافة ${uploaded.length} صورة للغرفة بنجاح.`);
+        } catch (_) {
+          const compactPool = merged.filter(m => (m.imageUrl || "").length < 180000).slice(0, 25);
+          await updateDoc(getRoomRef(currentRoomCode), { roomMemes: compactPool }).catch(() => {});
+          showToast(`تمت إضافة ${uploaded.length} صورة (العدد غير محدود محلياً للمضيف وستتوزع على اللاعبين عند بدء الجولة).`);
+        }
       }
       e.target.value = "";
     });
@@ -903,7 +959,9 @@
         const count = Object.keys(submissions).length;
         const total = playerUids.length;
         $("submission-status").textContent = `أرسل ${count} من ${total} لاعبين`;
-        renderHand((data.roundMemes && data.roundMemes.length) ? data.roundMemes : STARTER_MEMES);
+        const myHand = (data.handsByPlayer && data.handsByPlayer[currentUser?.uid]) || [];
+        const fallbackHand = (data.roundMemes && data.roundMemes.length) ? data.roundMemes : STARTER_MEMES;
+        renderHand(myHand.length ? myHand : fallbackHand);
 
         if (isHost && total > 0 && count >= total) {
           moveToVoting(data);

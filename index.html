@@ -413,6 +413,7 @@
       $("lobby-screen").classList.add("hidden");
       $("room-screen").classList.remove("hidden");
       $("room-code-display").textContent = code;
+      attachMediaListener(code);
 
       unsubscribeRoom = onSnapshot(getRoomRef(code), (snap) => {
         if (!snap.exists() || snap.data()?.closed) {
@@ -454,6 +455,8 @@
     function cleanupLocalRoom() {
       if (unsubscribeRoom) unsubscribeRoom();
       unsubscribeRoom = null;
+      if (unsubscribeMedia) unsubscribeMedia();
+      unsubscribeMedia = null;
       currentRoomCode = null;
       latestRoomData = null;
       clearInterval(timerInterval);
@@ -864,19 +867,38 @@
       });
     }
 
+    let unsubscribeMedia = null;
+
+    function attachMediaListener(roomCode) {
+      if (unsubscribeMedia) unsubscribeMedia();
+      const colRef = collection(db, "artifacts", appId, "public", "data", "rooms", roomCode, "media");
+      unsubscribeMedia = onSnapshot(colRef, (snap) => {
+        const fetched = [];
+        snap.forEach((d) => {
+          const val = d.data();
+          if (val && val.id) fetched.push(val);
+        });
+        if (fetched.length) {
+          saveMediaLocally(fetched).then(() => {
+            if (latestRoomData) renderRoom(latestRoomData);
+          });
+        }
+      }, () => {});
+    }
+
     async function syncMediaToFirestore(roomCode, items) {
       const colRef = collection(db, "artifacts", appId, "public", "data", "rooms", roomCode, "media");
-      const safeItems = items.filter(m => m.imageUrl && m.imageUrl.length < 220000);
-      for (let i = 0; i < safeItems.length; i += 4) {
+      const safeItems = items.filter(m => m.imageUrl && m.imageUrl.length < 350000);
+      for (let i = 0; i < safeItems.length; i += 3) {
         const batch = writeBatch(db);
-        safeItems.slice(i, i + 4).forEach(m => {
+        safeItems.slice(i, i + 3).forEach(m => {
           batch.set(doc(colRef, m.id), {
             id: m.id,
             label: m.label,
             imageUrl: m.imageUrl
           });
         });
-        await batch.commit().catch(() => {});
+        await batch.commit().catch((err) => console.error("media sync error:", err));
       }
     }
 
@@ -951,17 +973,25 @@
 
     $("submit-meme-btn").addEventListener("click", async () => {
       if (!currentRoomCode || !currentUser || !selectedHandMeme) return;
-      await setDoc(getRoomRef(currentRoomCode), {
-        submissions: {
-          [currentUser.uid]: {
-            uid: currentUser.uid,
-            label: selectedHandMeme.label,
-            emoji: selectedHandMeme.emoji || null,
-            imageUrl: (selectedHandMeme.imageUrl && selectedHandMeme.imageUrl.length < 75000) ? selectedHandMeme.imageUrl : null,
-            memeId: selectedHandMeme.id
-          }
-        }
-      }, { merge: true });
+      const cached = mediaCache.get(selectedHandMeme.id);
+      const imgUrl = selectedHandMeme.imageUrl || cached?.imageUrl || null;
+      const subPayload = {
+        uid: currentUser.uid,
+        label: selectedHandMeme.label,
+        emoji: selectedHandMeme.emoji || null,
+        imageUrl: (imgUrl && imgUrl.length < 180000) ? imgUrl : null,
+        memeId: selectedHandMeme.id
+      };
+      try {
+        await updateDoc(getRoomRef(currentRoomCode), {
+          [`submissions.${currentUser.uid}`]: subPayload
+        });
+      } catch (_) {
+        await setDoc(getRoomRef(currentRoomCode), {
+          submissions: { [currentUser.uid]: subPayload }
+        }, { merge: true });
+      }
+      $("submit-meme-btn").textContent = "تم إرسال البطاقة ✓";
       showToast("تم إرسال بطاقتك بنجاح!");
     });
 
@@ -1122,21 +1152,29 @@
             if (!currentRoomCode || !currentUser || isOwn || votingInFlight) return;
             votingInFlight = true;
             btn.disabled = true;
+            btn.textContent = "جاري التصويت...";
             try {
               await updateDoc(getRoomRef(currentRoomCode), {
                 [`votes.${currentUser.uid}`]: uid
               });
+              if (latestRoomData) {
+                latestRoomData.votes = { ...(latestRoomData.votes || {}), [currentUser.uid]: uid };
+              }
               showToast("تم تسجيل صوتك ✓");
             } catch (err) {
               console.error("vote error:", err);
-              await setDoc(getRoomRef(currentRoomCode), {
-                votes: { [currentUser.uid]: uid }
-              }, { merge: true }).then(() => {
+              try {
+                await setDoc(getRoomRef(currentRoomCode), {
+                  votes: { [currentUser.uid]: uid }
+                }, { merge: true });
+                if (latestRoomData) {
+                  latestRoomData.votes = { ...(latestRoomData.votes || {}), [currentUser.uid]: uid };
+                }
                 showToast("تم تسجيل صوتك ✓");
-              }).catch((err2) => {
+              } catch (err2) {
                 console.error("vote fallback error:", err2);
-                showToast(`تعذر تسجيل الصوت: ${err2?.code || "تحقق من صلاحيات الغرفة"}`);
-              });
+                showToast(`تعذر تسجيل الصوت: ${err2?.code || "permission-denied"}`);
+              }
             } finally {
               votingInFlight = false;
               if (latestRoomData) renderRoom(latestRoomData);
@@ -1166,8 +1204,9 @@
           const cardVotes = Object.entries(votes).filter(([vUid, tUid]) => vUid !== tUid && tUid === uid).length;
           const card = document.createElement("div");
           card.className = `rounded-2xl bg-slate-900/85 border-2 p-4 space-y-2 ${uid === winnerUid ? "border-emerald-400" : "border-slate-800"}`;
+          const resImg = sub.imageUrl || (sub.memeId && mediaCache.get(sub.memeId)?.imageUrl) || null;
           card.innerHTML = `
-            ${sub.imageUrl ? `<img src="${sub.imageUrl}" alt="meme" class="w-full h-40 object-cover rounded-xl" />` : `<div class="text-5xl text-center py-4">${sub.emoji || "😂"}</div>`}
+            ${resImg ? `<img src="${resImg}" alt="meme" class="w-full h-40 object-cover rounded-xl" />` : `<div class="text-5xl text-center py-4">${sub.emoji || "😂"}</div>`}
             <div class="flex items-center justify-between text-sm font-bold">
               <span class="text-white">${players[uid]?.name || "لاعب"}</span>
               <span class="text-amber-300">${cardVotes} أصوات</span>
